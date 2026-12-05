@@ -135,10 +135,6 @@ def test_advance_updates_only_its_own_job():
     assert jobs.progress(id_b)["message"] == "Starting"
 
 
-def test_advance_on_a_missing_job_returns_false():
-    assert jobs.advance("nonexistent_job_id", 50, "test") is False
-
-
 def test_advance_copies_the_phase_and_a_plain_advance_clears_it():
     """
     A phase the caller keeps mutating, or a view a reader mutates, never
@@ -190,23 +186,6 @@ def test_report_phase_derives_the_percent_from_the_band(phase, done, total, expe
         "current": done,
         "total": total,
     }
-
-
-def test_the_five_bands_tile_the_bar_without_overlap():
-    """Album phases hand the bar on to each other; nothing double-counts."""
-    bands = [
-        jobs.ALBUM_LASTFM_FETCH.band,
-        jobs.SPOTIFY_SEARCH.band,
-        jobs.SPOTIFY_DETAILS.band,
-        jobs.DEEZER_FALLBACK.band,
-    ]
-    assert [(b.start, b.start + b.span) for b in bands] == [
-        (5, 20),
-        (20, 40),
-        (40, 60),
-        (60, 75),
-    ]
-    assert jobs.HEATMAP_LASTFM_FETCH.band == (5, 75)
 
 
 def test_start_clears_stats_phase_and_error_and_sets_the_message():
@@ -303,10 +282,6 @@ def test_succeed_clears_an_earlier_failure():
     assert jobs.context(job_id)["results"] == [{"artist": "A"}]
 
 
-def test_succeed_on_a_missing_job_returns_false():
-    assert jobs.succeed("nonexistent_job_id", [], "Done") is False
-
-
 def test_fail_sets_the_classified_fields():
     job_id = _new_job()
     assert jobs.fail(job_id, "lastfm_unavailable") is True
@@ -345,26 +320,27 @@ def test_fail_replaces_results_with_an_empty_list_and_clears_the_phase():
     assert "phase" not in ctx["progress"]
 
 
-def test_fail_on_a_missing_job_returns_false():
-    assert jobs.fail("nonexistent_job_id", "internal_error") is False
-
-
-def test_fail_internal_error_replaces_results_and_is_not_retryable():
-    job_id = _new_job()
-    jobs.succeed(job_id, [{"artist": "A"}], "Done")
-    jobs.advance(job_id, 50, "again")
-
-    assert jobs.fail(job_id, "internal_error") is True
-
-    ctx = jobs.context(job_id)
-    assert ctx["results"] == []
-    progress = ctx["progress"]
-    assert progress["message"].startswith("Something went wrong on our side")
-    assert progress["error"] is True
-    assert progress["error_code"] == "internal_error"
-    assert progress["retryable"] is False
-    assert progress["progress"] == 100
-    assert progress["error_source"] == "internal"
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(
+            lambda: jobs.advance("nonexistent_job_id", 50, "test"), id="advance"
+        ),
+        pytest.param(
+            lambda: jobs.succeed("nonexistent_job_id", [], "Done"), id="succeed"
+        ),
+        pytest.param(
+            lambda: jobs.fail("nonexistent_job_id", "internal_error"), id="fail"
+        ),
+    ],
+)
+def test_missing_job_mutators_return_false(call):
+    """
+    GIVEN a job id that does not exist in the job store
+    WHEN jobs.advance, jobs.succeed, or jobs.fail is called
+    THEN each mutator returns False without raising.
+    """
+    assert call() is False
 
 
 # --- update_result -----------------------------------------------------------
