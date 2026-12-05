@@ -51,7 +51,7 @@ Completed batch definitions are archived individually under `docs/history/`.
 | 20 | File-hygiene + docs methodology refresh | `docs/history/definitions/BATCH20_DEFINITION.md` | `docs/history/logs/BATCH20_LOG.md` |
 | 21 | UI overhaul -- Tailwind + daisyUI migration | `docs/history/definitions/BATCH21_DEFINITION.md` | `docs/history/logs/BATCH21_LOG.md` |
 | 22 | Enrichment providers and original release years | `docs/history/definitions/BATCH22_DEFINITION.md` | `docs/history/logs/BATCH22_LOG.md` |
-| 23 | Spotify Extended Streaming History import | `BATCH23_DEFINITION.md` | active -- Section 4 |
+| 23 | Spotify Extended Streaming History import | `BATCH23_DEFINITION.md` | on hold -- Section 4 |
 
 A batch's close-out entry sits in its per-batch log only when the heading
 carried a `(Batch N WP-X)` tag (as Batch 18's did). Close-outs tagged
@@ -117,11 +117,17 @@ See FINDINGS F-DOCSYNC-3.
   `c1ca5f18`. Independent F-SWE-8 work stays gated. The execution record is
   `docs/superpowers/plans/2026-10-28-streamgraph-context-halo.md`.
 
-- **Batch 23 is active.** Definition: `BATCH23_DEFINITION.md`.
-  Branch: `feat/batch23-wp0-hygiene`. That branch merged into `main` as PR #245 on 2026-09-30 and `origin/test` is
-  deleted, so side-task PRs branch from `main` and run the guard against its default
-  base. The owner names the branch WP-1 opens.
-- **Next action:** WP-0 is next.
+- **Batch 23 is on hold (owner ruling 2026-12-04).** Its definition stays at
+  the repository root (`BATCH23_DEFINITION.md`, unchanged), and it resumes at
+  its WP-0 close-out, described below. Nothing in Batch 23 runs until the
+  owner lifts the hold. Side-task PRs branch from `main` and run the guard
+  against its default base; the owner names the branch Batch 23 resumes on.
+- **Next action:** the work order is
+  `docs/superpowers/specs/2026-12-04-backlog-assessment-design.md`: the
+  sub-projects in its section 4, started as the parallel lanes in its
+  section 6a. Its PRs merge one at a time until its S3 (conflict-free log)
+  lands.
+- **Where Batch 23's WP-0 stands (for the resume):**
   Part A and Part B are complete. Part C continues through the three
   follow-on plans in the order recorded under "After this plan" in
   `docs/superpowers/plans/2026-09-23-batch23-wp0-reconcile-and-clear.md`:
@@ -233,6 +239,46 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-04 - Put the pre-merge Gemini audit worktree on a named branch
+
+Side task, no batch tag, branch `docs/backlog-assessment` (Codex review of
+PR #295): the onboarding prompt's fallback, used while the work order is not
+yet on `main`, created Gemini's worktree on a detached HEAD, which the
+worktree guard reports as ERROR WT012, and the prompt says to stop on any
+ERROR. The fallback now creates the named branch `gemini/s6-audit` at the
+given commit; with no active batch the guard reports no error on it. Docs
+only.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
+was not re-run, docs only).
+
+### 2026-12-04 - Commit the backlog assessment and put Batch 23 on hold
+
+Side task, no batch tag, branch `docs/backlog-assessment` (owner rulings
+R1-R8 of the 2026-12-04 planning session): adds the work order
+`docs/superpowers/specs/2026-12-04-backlog-assessment-design.md` and the
+onboarding prompt for the Gemini peer controller
+`docs/superpowers/specs/2026-12-04-gemini-onboarding.md`. The work order was
+amended in place after an outside review, which the controller checked
+against the source: S1 now covers all three routes that read the Last.fm
+precheck and states the outcome for each call site; S4a drops the docs-only
+step skips (some tests guard documentation); S3's acceptance covers the
+test-count pin; D1-D8 are settled; Gemini works as a peer controller with
+its own workstream (R8). Batch 23 is put on hold (R1): PLAYBOOK Section 3,
+`BATCH23_DEFINITION.md`, SESSION_CONTEXT and FINDINGS say so, and the
+worktree guard no longer reports WT003 on side-task branches. Owner ruling
+D7 archives the context-halo design handoff verbatim as
+`docs/history/reports/CONTEXT_HALO_DESIGN_SPEC_2026-10-28.md` and repoints the
+streamgraph plan at it. Docs only.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
+was not re-run, docs only; `pytest --collect-only` in the main checkout
+collects 3169 now that D7 parked the untracked mutation-runner test).
+
 ### 2026-10-31 - Rewrite DEVELOPMENT as a contributor's guide
 
 Side task, no batch tag, branch `docs/readme-development-rewrite` (plan Task
@@ -266,42 +312,6 @@ Charts row states only how the charts are built, ragged lines are rewrapped
 and the author contacts use the `**Term**: description` form. The plan now
 quotes the owner's "very stale" and says the raw cache figures live in
 `cache-measurement.md`, and its Task 1 to 4 boxes are ticked. Docs only.
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
-was not re-run, docs only).
-
-### 2026-10-31 - Plan the README and DEVELOPMENT rewrite
-
-Side task, no batch tag, branch `docs/readme-development-rewrite` (owner
-brief, "Docs rewrite"): added
-`docs/superpowers/plans/2026-10-31-readme-development-rewrite.md`. Wave 0 is a
-facts file, screenshots and a cold-against-warm cache measurement; Wave 1 is
-the README and DEVELOPMENT rewrites as parallel code phases, landed in turn.
-The plan states the gate traps (the README window sentence declared in
-`config/docsync.toml`, DOC001, DOC010, `Last updated:` lines, the
-PostgreSQL badge wording). Docs only; no file is rewritten yet.
-
-Fix round after review (same branch): Task 3 writes its own
-`cache-measurement.md` and runs on a local database only; the screenshots stay
-in the workspace and land with the README as a binary patch; a Wave 0 review
-is added; the tool list names tracked tools only; every browser run takes the
-lock; reports are named per task; the README carries no changelog and no
-"very".
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
-was not re-run, docs only).
-
-### 2026-10-31 - Correct an unsupported clause in F-B23-66
-
-Side task, no batch tag, branch `fix/docsync-quick-wins` (F-B23-66 wording):
-the finding claimed only archive pages open a line with `Final validation`,
-but no line under `docs/` does (`git grep -i "^Final validation" -- docs`
-finds nothing). The parenthetical now reads "(and DOC012 scans only the live
-PLAYBOOK)". Nothing else in the finding changed. Docs only.
 
 Deviations: none.
 

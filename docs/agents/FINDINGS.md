@@ -1,7 +1,7 @@
 # ScrobbleScope Findings & Open Issues
 
-Last updated: 2026-10-31
-Status: Batch 23 is active, opened 2026-09-21; Batch 22 closed 2026-09-20.
+Last updated: 2026-12-04
+Status: Batch 23 is on hold since 2026-12-04 (opened 2026-09-21); Batch 22 closed 2026-09-20.
 PLAYBOOK Section 3 owns the current work order.
 3169 tests across 104 tracked test modules.
 **Rotation policy:** resolved and no-action findings rotate to

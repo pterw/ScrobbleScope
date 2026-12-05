@@ -2,7 +2,8 @@
 
 Owner direction: the supplied A-double-prime mockup and
 `ScrobbleScope_A_DoublePrime_Context_Halo_Spec.md`, 2026-10-28. The owner
-supplied spec remains an untracked file in the primary checkout. The owner approved the T0 plan on 2026-10-28. Partial work started before
+supplied spec is archived verbatim as
+`docs/history/reports/CONTEXT_HALO_DESIGN_SPEC_2026-10-28.md`. The owner approved the T0 plan on 2026-10-28. Partial work started before
 that approval; it was paused and is being reviewed against the approved plan.
 This plan supersedes the earlier streamgraph follow-up plan. The ten-artist
 weekly payload and current main integration stay unchanged.
