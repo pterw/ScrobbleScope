@@ -1,23 +1,125 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0037
 
-### 2026-12-05 - Plan the S1 Last.fm call path
+### 2026-12-04 - Tighten config, utils, retry, worker, jobs, and admission tests (S6b)
 
-Side task, no batch tag, branch `fix/s1-lastfm-call-path` (work order
-`docs/superpowers/specs/2026-12-04-backlog-assessment-design.md`, card S1;
-closes #293 and #294 when it lands): adds the reviewed plan
-`docs/superpowers/plans/2026-12-04-s1-lastfm-call-path.md`. Task 1 freezes
-the `lastfm_refused` error code (message as the owner accepted it) and the
-`REFUSED` precheck verdict; Task 2 routes every Last.fm request through one
-private call path that takes the limiter and classifies the body's error
-number per the card's outcome tables; Task 3 makes every route map every
-verdict and states in README, DEPLOY and `.env.example` that the key owner
-needs Last.fm Pro. Docs only; the plan is the branch's first commit.
+Side task, no batch tag, branch `gemini/s6-config-utils-worker-jobs`,
+stacked on `gemini/s6-domain-plays-stats` (S6b Group 02 from the S6a
+audit of `866b4719`): tightened `tests/test_config.py`,
+`tests/test_utils.py`, `tests/test_retry_with_semaphore.py`,
+`tests/test_worker.py`, `tests/test_jobs.py`, and
+`tests/test_admission.py` (`tests/test_idle_exit.py` unchanged, 100%
+keep; 176 -> 165 tests). In `test_config.py`, merged the 4
+`_positive_seconds` valid-input tests into
+`test_positive_seconds_reads_valid_values`. In `test_utils.py`, folded
+`test_format_seconds_mobile_negative_passes_through` into
+`test_format_seconds_mobile` and dropped the redundant `16200` cases in
+`test_format_seconds` and `test_format_seconds_mobile` (same branch as
+`3661`). In `test_retry_with_semaphore.py`, removed duplicate
+`test_respects_retry_after_from_inner` (guarded by
+`test_retry_after_at_cap_sleeps_and_retries`), constant pin
+`test_max_retry_after_default_is_30` (cap behaviour guarded by
+`test_retry_after_above_cap_gives_up_without_sleeping` and
+`test_retry_after_at_cap_sleeps_and_retries`), and the duplicate `("soon", 1)`
+case in `test_parse_retry_after_never_raises`. In `test_worker.py`,
+removed duplicates `test_acquire_job_slot_succeeds_when_capacity_available`
+and `test_acquire_job_slot_fails_when_at_capacity` (guarded by
+`test_release_job_slot_restores_capacity`) and merged
+`test_new_thread_event_loop_selects_loop_by_platform` and
+`test_run_coroutine_handles_run_failure`. In `test_jobs.py`, merged the
+3 missing-job mutator checks into `test_missing_job_mutators_return_false`,
+removed constant pin `test_the_five_bands_tile_the_bar_without_overlap`
+(bands exercised via `test_report_phase_derives_the_percent_from_the_band`),
+and removed duplicate
+`test_fail_internal_error_replaces_results_and_is_not_retryable` (guarded
+by `test_fail_sets_the_classified_fields`,
+`test_fail_replaces_results_with_an_empty_list_and_clears_the_phase`, and
+`test_heatmap_task_classifies_pipeline_crash[unhandled_crash]`). In
+`test_admission.py`, removed duplicate
+`test_a_thread_that_will_not_start_leaves_no_orphan_job` (guarded by
+`test_a_real_thread_start_failure_frees_the_slot_once_and_removes_the_job`).
 
 Deviations: none.
 
-Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
-was not re-run, docs only).
+Validation: `pytest -q` -- **3139 passed** (through `with_browser_lock.py`
+with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
+`pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
+open the next S6b group PR once CI and Codex review complete.
+
+### 2026-12-04 - Tighten domain, plays, stats, unmatched, and heatmap tests (S6b)
+
+Side task, no batch tag, branch `gemini/s6-domain-plays-stats`, stacked
+on `gemini/s6-logging-privacy` (S6b Group 01 from the S6a audit of
+`866b4719`): tightened `tests/test_domain.py`, `tests/test_plays.py`,
+`tests/test_listening_stats.py`, `tests/test_unmatched.py`, and
+`tests/test_heatmap.py` (150 -> 128 tests). In `test_domain.py`, folded
+4 `normalize_name` tests into
+`test_normalize_name_nonempty_remainder_keys_unchanged`, merged 4 track
+normalization tests into `test_normalize_track_name`, removed 2 exact
+duplicates (`test_normalize_name_preserves_artist_edition_word`,
+`test_normalize_track_name_fullwidth_punctuation_converted`), and
+strengthened `test_normalize_name_no_collision_after_artist_fix` to
+assert exact tuple equality. In `test_plays.py`, merged Play/Window
+validation pairs (`test_a_play_refuses_non_utc_timestamp`,
+`test_a_window_refuses_invalid_bounds`) and removed 2 duplicates
+(`test_no_plays_give_all_zeros`, `test_plays_from_several_pages_are_merged`,
+still guarded by `test_fills_365_days` and `test_basic_counting`). In
+`test_listening_stats.py`, merged `test_utc_date_converts_offset_to_utc_day`
+and `test_album_play_statistics_counts`, removed 9 unit tests duplicated
+by `test_the_published_figures_are_the_ones_the_pinned_kpis_show` plus 2
+population prose pins (non-empty `population` remains guarded by
+`test_album_play_statistics_counts` and
+`test_statistics_reach_the_browser_through_heatmap_data`). In
+`test_unmatched.py`, folded shortfall/reason checks into
+`test_partition_albums_by_threshold_keeps_each_exclusion_once` and removed
+2 duplicates (`test_partition_albums_by_threshold_stores_the_shortfall_beside_the_reason`,
+`test_provider_unavailable_is_its_own_group_with_its_own_copy`, guarded by
+`test_group_unmatched_albums_groups_by_reason_code` and
+`tests/test_routes.py::test_unmatched_view_shows_the_could_not_be_checked_panel`).
+In `test_heatmap.py`, merged `test_zero_scrobbles_fires_no_scrobbles_error`
+and `test_heatmap_task_classifies_pipeline_crash`, removed 3 slot-release
+duplicates delegated to `tests/test_worker.py`, and removed 3 `TestErrorCode`
+constant/wording pins (`no_scrobbles_in_range` and `internal_error`
+remain guarded by `test_routes.py`, `test_jobs.py`, and `config/docsync.toml`).
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3150 passed** (through `with_browser_lock.py`
+with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
+`pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
+open the next S6b group PR once CI and Codex review complete.
+
+### 2026-12-04 - Tighten logging and failure-logging tests (S6b)
+
+Side task, no batch tag, branch `gemini/s6-logging-privacy`, stacked on
+`docs/backlog-assessment` (S6b Group 08 from the S6a audit of
+`866b4719`): tightened `tests/services/test_api_logging.py` and
+`tests/services/test_failure_logging.py`. Strengthened three false-green
+tests (`test_call_line_for_a_non_lastfm_provider_never_carries_a_method_value`
+now passes `method=`; `test_never_logs_the_query_string_end_to_end` asserts
+the DEBUG trace and INFO summary lines exist;
+`test_run_async_in_thread_error_log_never_carries_the_api_key` enables
+`DEBUG` on the root logger so `RedactingFormatter` actually runs on the
+traceback). Merged four near-duplicate groups into parametrized tests
+(`test_provider_for_host`, `test_lastfm_method_returns_none`,
+`test_summary_span_and_in_calls_arithmetic`,
+`test_redacting_formatter_formats_messages`) and removed two exact
+duplicate route failure-logging tests from
+`tests/services/test_failure_logging.py`
+(`test_validate_user_failure_logs_the_class_only_at_error`, still guarded
+on shared `routes/precheck.py` by
+`test_heatmap_existence_check_failure_logs_the_class_only_at_error` and
+`test_precheck_failure_never_logs_the_listener_name[validate-existence-lookup-raises]`;
+and `test_album_start_thread_failure_logs_the_class_only_at_error`, still
+guarded on shared `routes/admission.py` by
+`test_heatmap_start_thread_failure_logs_the_class_only_at_error`).
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3172 passed** (through `with_browser_lock.py`
+with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
+`pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
+open the next S6b group PR once stacked/base state is ready.
 
 ### 2026-12-04 - Put the pre-merge Gemini audit worktree on a named branch
 

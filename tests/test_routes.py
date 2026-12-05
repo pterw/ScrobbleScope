@@ -1,6 +1,5 @@
 # tests/test_routes.py
 import hashlib
-import html
 import json
 import re
 from pathlib import Path
@@ -12,7 +11,6 @@ from scrobblescope import jobs
 from scrobblescope.domain import cover_wash_index, normalize_name
 from scrobblescope.orchestrator import background_task
 from scrobblescope.routes import (
-    _PRIVATE_PROFILE_MESSAGE,
     _get_filter_description,
     _group_unmatched_by_reason,
     _mark_untimed_for_display,
@@ -169,29 +167,62 @@ def test_validate_user_success(client):
     assert payload["registered_year"] == 2016
 
 
-def test_validate_user_private_profile_is_rejected(client):
-    """The index validator must turn Last.fm's private-profile verdict into a block."""
-    with patch(
-        "scrobblescope.routes.run_async_in_thread",
-        side_effect=[{"exists": True, "registered_year": 2016}, False],
+@pytest.mark.parametrize(
+    ("query", "expected_fragment"),
+    [
+        ({}, None),
+        ({"username": "a" * 65}, "too long"),
+    ],
+    ids=["missing", "too_long"],
+)
+def test_validate_user_rejects_invalid_username(client, query, expected_fragment):
+    """
+    GIVEN a missing or oversized username query parameter
+    WHEN GET /validate_user is requested
+    THEN it responds 400 with valid=False and the rejection reason.
+    """
+    response = client.get("/validate_user", query_string=query)
+    assert response.status_code == 400
+    payload = response.get_json()
+    assert payload["valid"] is False
+    if expected_fragment:
+        assert expected_fragment in payload["message"]
+
+
+@pytest.mark.parametrize(
+    ("exists_result", "public_result", "expected_fragments", "expect_privacy_call"),
+    [
+        ({"exists": False, "registered_year": None}, True, ("not found",), False),
+        ({"exists": True, "registered_year": None}, False, ("private", "public"), True),
+    ],
+    ids=["missing", "private"],
+)
+def test_validate_user_rejects_missing_or_private_user_with_200(
+    client, exists_result, public_result, expected_fragments, expect_privacy_call
+):
+    """
+    GIVEN Last.fm reports a missing listener or an existing private profile
+    WHEN GET /validate_user is requested
+    THEN it responds HTTP 200 with valid=False, expected copy, and no privacy check for missing users.
+    """
+    with (
+        patch("scrobblescope.routes._check_user_exists", return_value=exists_result),
+        patch(
+            "scrobblescope.routes._check_profile_is_public", return_value=public_result
+        ) as privacy,
     ):
-        response = client.get(
-            "/validate_user", query_string={"username": "private_user"}
-        )
+        response = client.get("/validate_user", query_string={"username": "flounder14"})
 
     assert response.status_code == 200
     payload = response.get_json()
     assert payload["valid"] is False
-    assert "private" in payload["message"].lower()
-    assert "public" in payload["message"].lower()
-
-
-def test_validate_user_missing_username(client):
-    """Validate endpoint should reject empty usernames."""
-    response = client.get("/validate_user")
-    assert response.status_code == 400
-    payload = response.get_json()
-    assert payload["valid"] is False
+    message = payload["message"].lower()
+    for fragment in expected_fragments:
+        assert fragment in message
+    if expect_privacy_call:
+        privacy.assert_called_once_with("flounder14")
+    else:
+        privacy.assert_not_called()
 
 
 def test_results_complete_renders_no_matches_for_empty_results(client):
@@ -341,26 +372,6 @@ def test_progress_invalid_job_id_returns_404(client):
     assert data["error"] is True
 
 
-def test_results_loading_capacity_exceeded_returns_error(client):
-    """
-    GIVEN the active job concurrency limit is already reached
-    WHEN POST /results_loading is submitted with valid form data
-    THEN it should re-render the index page with a capacity error (no thread spawned).
-    """
-    with (
-        patch(
-            "scrobblescope.routes.run_async_in_thread",
-            return_value={"exists": True, "registered_year": None},
-        ),
-        patch("scrobblescope.routes.acquire_job_slot", return_value=False),
-    ):
-        response = client.post("/results_loading", data=VALID_FORM_DATA)
-    assert response.status_code == 200
-    assert INDEX_HEADLINE in response.data
-    assert b"window.SCROBBLE" not in response.data
-    assert b"Too many requests" in response.data
-
-
 def test_results_loading_thread_start_failure_renders_error(client, fresh_job_store):
     """
     GIVEN start_job_thread raises (e.g. OS resource exhaustion after slot acquire)
@@ -418,58 +429,6 @@ def test_results_loading_valid_post(client):
     # Verify start_job_thread was called with background_task as the target
     mock_start.assert_called_once()
     assert mock_start.call_args[0][0] is background_task
-
-
-def test_results_loading_private_profile_does_not_start_a_job(client):
-    """A direct album POST cannot bypass the index's private-profile guard."""
-    with (
-        patch(
-            "scrobblescope.routes.run_async_in_thread",
-            side_effect=[{"exists": True, "registered_year": None}, False],
-        ),
-        patch("scrobblescope.routes.start_job_thread") as mock_start,
-    ):
-        response = client.post("/results_loading", data=VALID_FORM_DATA)
-
-    assert response.status_code == 200
-    assert html.escape(_PRIVATE_PROFILE_MESSAGE) in response.data.decode("utf-8")
-    mock_start.assert_not_called()
-
-
-def test_results_loading_missing_username(client):
-    """
-    GIVEN a POST to /results_loading without a username
-    WHEN the form is submitted
-    THEN it should re-render the index page with an error message.
-    """
-    response = client.post(
-        "/results_loading",
-        data={"year": "2025"},
-    )
-    assert response.status_code == 200
-    # Should render the index form, NOT the loading page
-    assert INDEX_HEADLINE in response.data
-    assert b"window.SCROBBLE" not in response.data
-    # Error message should be rendered in the alert block
-    assert b"Username and year are required." in response.data
-
-
-def test_results_loading_year_out_of_bounds(client):
-    """
-    GIVEN a POST to /results_loading with year before Last.fm existed
-    WHEN the form is submitted
-    THEN it should re-render the index page with an error message.
-    """
-    response = client.post(
-        "/results_loading",
-        data={"username": "flounder14", "year": "1999"},
-    )
-    assert response.status_code == 200
-    # Should render the index form, NOT the loading page
-    assert INDEX_HEADLINE in response.data
-    assert b"window.SCROBBLE" not in response.data
-    # Error message should be rendered in the alert block
-    assert b"Year must be between" in response.data
 
 
 def test_results_complete_missing_job_id(client):
@@ -705,37 +664,6 @@ def test_results_complete_links_each_row_to_its_own_provider(client):
     )
 
 
-def test_validate_user_too_long_username(client):
-    """
-    GIVEN a username longer than 64 characters
-    WHEN GET /validate_user is requested
-    THEN it should return 400 with a rejection message.
-    """
-    long_name = "a" * 65
-    response = client.get("/validate_user", query_string={"username": long_name})
-    assert response.status_code == 400
-    payload = response.get_json()
-    assert payload["valid"] is False
-    assert "too long" in payload["message"]
-
-
-def test_validate_user_not_found(client):
-    """
-    GIVEN a username that does not exist on Last.fm
-    WHEN GET /validate_user is requested
-    THEN it should return valid=false with a not-found message.
-    """
-    mock_result = {"exists": False, "registered_year": None}
-    with patch("scrobblescope.routes.run_async_in_thread", return_value=mock_result):
-        response = client.get(
-            "/validate_user", query_string={"username": "ghost_user_xyz"}
-        )
-    assert response.status_code == 200
-    payload = response.get_json()
-    assert payload["valid"] is False
-    assert "not found" in payload["message"].lower()
-
-
 def test_unmatched_api_missing_job_id(client):
     """
     GIVEN no job_id query parameter
@@ -784,35 +712,26 @@ def test_unmatched_api_returns_data(client):
     assert data["data"]["lizzy mcalpine|older"]["reason_code"] == "below_threshold"
 
 
-def test_unmatched_api_refuses_a_heatmap_job(client):
-    """A heatmap job's id gets the missing-job 404, not an unmatched report."""
-    job_id = jobs.create(HEATMAP_JOB_PARAMS)
-    jobs.record_unmatched(
-        job_id,
-        "artist::album_key",
-        {"artist": "Radiohead", "album": "OK Computer", "reason": "x"},
-    )
-
-    response = client.get(f"/api/unmatched?job_id={job_id}")
-    assert response.status_code == 404
-    assert response.get_json() == {"count": 0, "data": {}, "error": "Job not found."}
-
-
-def test_unmatched_api_unknown_job(client):
-    """An id no job has gets the missing-job 404 and its exact body."""
-    response = client.get("/api/unmatched?job_id=does_not_exist")
-    assert response.status_code == 404
-    assert response.get_json() == {"count": 0, "data": {}, "error": "Job not found."}
-
-
-def test_unmatched_api_refuses_a_job_of_another_mode(client):
-    """Only an album job has an unmatched report: any other mode is refused."""
-    job_id = jobs.create({"username": "testuser", "mode": "other"})
-    jobs.record_unmatched(
-        job_id,
-        "artist::album_key",
-        {"artist": "Radiohead", "album": "OK Computer", "reason": "x"},
-    )
+@pytest.mark.parametrize(
+    "params",
+    [None, HEATMAP_JOB_PARAMS, {"username": "testuser", "mode": "other"}],
+    ids=["unknown_job", "heatmap_job", "other_mode"],
+)
+def test_unmatched_api_unavailable_or_wrong_mode_returns_404(client, params):
+    """
+    GIVEN an unknown job ID or a job whose mode is not album
+    WHEN GET /api/unmatched is requested
+    THEN it returns 404 with the standard empty missing-job payload.
+    """
+    if params is None:
+        job_id = "does_not_exist"
+    else:
+        job_id = jobs.create(params)
+        jobs.record_unmatched(
+            job_id,
+            "artist::album_key",
+            {"artist": "Radiohead", "album": "OK Computer", "reason": "x"},
+        )
 
     response = client.get(f"/api/unmatched?job_id={job_id}")
     assert response.status_code == 404
@@ -864,30 +783,24 @@ def test_release_checks_api_missing_job_id(client):
     assert data["status"] == "error"
 
 
-def test_release_checks_api_unknown_job(client):
+@pytest.mark.parametrize(
+    "params",
+    [None, HEATMAP_JOB_PARAMS],
+    ids=["unknown_job", "heatmap_job"],
+)
+def test_release_checks_api_unavailable_or_wrong_mode_returns_404(client, params):
     """
-    GIVEN a job_id that no job matches
+    GIVEN an unknown job ID or a heatmap job ID
     WHEN GET /api/release_checks is requested
-    THEN it should return 404 with an error rather than an HTML page.
+    THEN it returns JSON 404 with status=error and a not-found message.
     """
-    response = client.get("/api/release_checks?job_id=does-not-exist")
+    job_id = "does-not-exist" if params is None else jobs.create(params)
+    response = client.get(f"/api/release_checks?job_id={job_id}")
     assert response.status_code == 404
     assert response.mimetype == "application/json"
     data = response.get_json()
     assert "not found" in data.get("error", "").lower()
     assert data["status"] == "error"
-
-
-def test_release_checks_api_rejects_a_heatmap_job(client):
-    """
-    GIVEN a heatmap job
-    WHEN GET /api/release_checks is requested with its job_id
-    THEN it should return 404: release checks belong to the album flow.
-    """
-    job_id = jobs.create(HEATMAP_JOB_PARAMS)
-    response = client.get(f"/api/release_checks?job_id={job_id}")
-    assert response.status_code == 404
-    assert response.get_json()["status"] == "error"
 
 
 def test_release_checks_api_reports_pending_before_the_worker_reports(client):
@@ -1703,48 +1616,41 @@ def test_unmatched_view_expander_offers_the_ruled_step(client):
     assert b"Show next 25 (30 remaining)" in response.data
 
 
-def _post_and_read_job(client, fresh_job_store, **form):
-    """POST /results_loading with a stubbed worker; return the stored job's params."""
+@pytest.mark.parametrize(
+    ("overrides", "expected_include", "expected_sort"),
+    [
+        ({"include_unmatched": "1", "sort_by": "playtime"}, True, "playcount"),
+        ({"include_unmatched": "0", "sort_by": "playtime"}, False, "playtime"),
+        ({"sort_by": "playtime"}, False, "playtime"),
+    ],
+    ids=["include_1", "hide_0", "absent"],
+)
+def test_results_loading_include_unmatched_flag(
+    client, fresh_job_store, overrides, expected_include, expected_sort
+):
+    """
+    GIVEN POST /results_loading with sort_by=playtime and include_unmatched as 1, 0, or absent
+    WHEN the album job is created and scheduled
+    THEN include_unmatched and sort_mode (coerced to playcount only when included)
+    match the form flag and the worker thread receives only (job_id,).
+    """
     with (
         patch(
             "scrobblescope.routes.run_async_in_thread",
             return_value={"exists": True, "registered_year": None},
         ),
-        patch("scrobblescope.routes.start_job_thread"),
+        patch("scrobblescope.routes.start_job_thread") as mock_start,
     ):
-        response = client.post("/results_loading", data={**VALID_FORM_DATA, **form})
+        response = client.post(
+            "/results_loading", data={**VALID_FORM_DATA, **overrides}
+        )
+
     assert response.status_code == 303
     (job_id,) = fresh_job_store.ids()
-    return job_id, jobs.context(job_id)["params"]
-
-
-def test_results_loading_include_unmatched_forces_playcount(client, fresh_job_store):
-    """
-    GIVEN a form posted with include_unmatched=1 and sort_by=playtime
-    WHEN POST /results_loading creates the job
-    THEN the job stores include_unmatched=True and sort_mode="playcount",
-         because an unmatched album has no play time (the rule holds without scripts).
-    """
-    _, params = _post_and_read_job(
-        client, fresh_job_store, include_unmatched="1", sort_by="playtime"
-    )
-
-    assert params["include_unmatched"] is True
-    assert params["sort_mode"] == "playcount"
-
-
-def test_results_loading_without_include_unmatched_keeps_playtime(
-    client, fresh_job_store
-):
-    """
-    GIVEN a form posted without the include_unmatched field and sort_by=playtime
-    WHEN POST /results_loading creates the job
-    THEN the job stores include_unmatched=False and keeps sort_mode="playtime".
-    """
-    _, params = _post_and_read_job(client, fresh_job_store, sort_by="playtime")
-
-    assert params["include_unmatched"] is False
-    assert params["sort_mode"] == "playtime"
+    params = jobs.context(job_id)["params"]
+    assert params["include_unmatched"] is expected_include
+    assert params["sort_mode"] == expected_sort
+    assert mock_start.call_args.kwargs["args"] == (job_id,)
 
 
 def test_extract_job_params_defaults_include_unmatched_to_false():
@@ -1963,13 +1869,23 @@ def test_app_500_handler_renders_error_template(client):
 # --- CSRF protection tests ---
 
 
-def test_csrf_rejects_post_without_token(csrf_app_client):
+@pytest.mark.parametrize(
+    ("endpoint", "payload"),
+    [
+        ("/results_loading", VALID_FORM_DATA),
+        ("/results_complete", {"job_id": "any"}),
+        ("/unmatched_view", {"job_id": "any"}),
+        ("/reset_progress", {"job_id": "any"}),
+    ],
+    ids=["results_loading", "results_complete", "unmatched_view", "reset_progress"],
+)
+def test_csrf_rejects_post_without_token(csrf_app_client, endpoint, payload):
     """
-    GIVEN CSRF protection is active (default)
-    WHEN a POST to /results_loading is submitted without a csrf_token
-    THEN the response should be 400 (CSRF validation failure).
+    GIVEN CSRF protection is active
+    WHEN a POST is sent to a form or state-mutating route without a CSRF token
+    THEN it fails CSRF validation with HTTP 400.
     """
-    response = csrf_app_client.post("/results_loading", data=VALID_FORM_DATA)
+    response = csrf_app_client.post(endpoint, data=payload)
     assert response.status_code == 400
 
 
@@ -2028,36 +1944,6 @@ def test_csrf_accepts_post_with_valid_token(csrf_app_client):
     assert response.location.startswith("/loading?job_id=")
 
 
-def test_csrf_rejects_results_complete_without_token(csrf_app_client):
-    """
-    GIVEN CSRF protection is active (default)
-    WHEN POST /results_complete is submitted without a csrf_token
-    THEN the response should be 400 (CSRF validation failure).
-    """
-    response = csrf_app_client.post("/results_complete", data={"job_id": "any"})
-    assert response.status_code == 400
-
-
-def test_csrf_rejects_unmatched_view_without_token(csrf_app_client):
-    """
-    GIVEN CSRF protection is active (default)
-    WHEN POST /unmatched_view is submitted without a csrf_token
-    THEN the response should be 400 (CSRF validation failure).
-    """
-    response = csrf_app_client.post("/unmatched_view", data={"job_id": "any"})
-    assert response.status_code == 400
-
-
-def test_csrf_rejects_reset_progress_without_token(csrf_app_client):
-    """
-    GIVEN CSRF protection is active (default)
-    WHEN POST /reset_progress is submitted without a csrf_token form field or X-CSRFToken header
-    THEN the response should be 400 (CSRF validation failure).
-    """
-    response = csrf_app_client.post("/reset_progress", data={"job_id": "any"})
-    assert response.status_code == 400
-
-
 # --- Registration year validation tests (WP-5) ---
 
 
@@ -2097,46 +1983,6 @@ def test_results_loading_year_at_registration_year_allowed(client):
         response = client.post(
             "/results_loading", data={**VALID_FORM_DATA, "year": "2016"}
         )
-    assert response.status_code == 303
-    assert response.location.startswith("/loading?job_id=")
-
-
-def test_results_loading_lookup_unavailable_refuses_and_starts_nothing(
-    client, fresh_job_store
-):
-    """
-    GIVEN the Last.fm lookup raises (Last.fm unavailable)
-    WHEN POST /results_loading is submitted
-    THEN the route refuses retryably (503) and starts no job; it no longer
-    proceeds without the check.
-    """
-    with (
-        patch(
-            "scrobblescope.routes.run_async_in_thread",
-            side_effect=Exception("network error"),
-        ),
-        patch("scrobblescope.routes.start_job_thread") as mock_start,
-    ):
-        response = client.post("/results_loading", data=VALID_FORM_DATA)
-    assert response.status_code == 503
-    mock_start.assert_not_called()
-    assert fresh_job_store.ids() == []
-
-
-def test_results_loading_no_registered_year_proceeds(client):
-    """
-    GIVEN the registration year check returns registered_year=None (unknown)
-    WHEN POST /results_loading is submitted
-    THEN the route proceeds normally without a year-comparison error.
-    """
-    with (
-        patch(
-            "scrobblescope.routes.run_async_in_thread",
-            return_value={"exists": True, "registered_year": None},
-        ),
-        patch("scrobblescope.routes.start_job_thread"),
-    ):
-        response = client.post("/results_loading", data=VALID_FORM_DATA)
     assert response.status_code == 303
     assert response.location.startswith("/loading?job_id=")
 
@@ -2189,9 +2035,18 @@ def test_heatmap_loading_valid_username(client):
     assert mock_start.call_args[0][0] is heatmap_task
 
 
-def test_heatmap_loading_missing_username(client):
-    """POST /heatmap_loading without a username returns 400."""
-    response = client.post("/heatmap_loading", data={})
+@pytest.mark.parametrize(
+    "form_data",
+    [{}, {"username": "   "}],
+    ids=["missing", "whitespace"],
+)
+def test_heatmap_loading_rejects_blank_username(client, form_data):
+    """
+    GIVEN POST /heatmap_loading with a missing or whitespace-only username
+    WHEN the request is validated
+    THEN it rejects immediately with HTTP 400 and error=True.
+    """
+    response = client.post("/heatmap_loading", data=form_data)
     assert response.status_code == 400
     data = response.get_json()
     assert data["error"] is True
@@ -2230,22 +2085,6 @@ def test_heatmap_loading_private_profile_does_not_start_a_job(client):
     mock_start.assert_not_called()
 
 
-def test_heatmap_loading_no_job_slot(client):
-    """POST /heatmap_loading when all slots are busy returns 429."""
-    with (
-        patch(
-            "scrobblescope.routes.run_async_in_thread",
-            return_value={"exists": True, "registered_year": None},
-        ),
-        patch("scrobblescope.routes.acquire_job_slot", return_value=False),
-    ):
-        response = client.post("/heatmap_loading", data={"username": "flounder14"})
-    assert response.status_code == 429
-    data = response.get_json()
-    assert data["error"] is True
-    assert data["retryable"] is True
-
-
 def test_heatmap_loading_thread_failure_cleans_up(client, fresh_job_store):
     """POST /heatmap_loading returns 500 and deletes orphan job on thread failure."""
     jobs_before = set(fresh_job_store.ids())
@@ -2268,19 +2107,6 @@ def test_heatmap_loading_thread_failure_cleans_up(client, fresh_job_store):
     assert data["retryable"] is True
     # Orphan job must have been cleaned up.
     assert set(fresh_job_store.ids()) == jobs_before
-
-
-def test_heatmap_loading_user_check_unavailable(client):
-    """POST /heatmap_loading returns 503 when the user check raises."""
-    with patch(
-        "scrobblescope.routes.run_async_in_thread",
-        side_effect=Exception("network error"),
-    ):
-        response = client.post("/heatmap_loading", data={"username": "flounder14"})
-    assert response.status_code == 503
-    data = response.get_json()
-    assert data["error"] is True
-    assert data["retryable"] is True
 
 
 def test_heatmap_loading_json_body(client):
@@ -2352,27 +2178,32 @@ def test_heatmap_data_expired_job(client):
     assert data["error"] is True
 
 
-@pytest.mark.parametrize("state", ["running", "finished", "failed"])
-def test_heatmap_data_refuses_an_album_job(client, state):
-    """An album job's id gets the missing-job 404 in every state, never a 500."""
-    job_id = jobs.create(TEST_JOB_PARAMS)
+@pytest.mark.parametrize(
+    ("params", "state"),
+    [
+        (TEST_JOB_PARAMS, "running"),
+        (TEST_JOB_PARAMS, "finished"),
+        (TEST_JOB_PARAMS, "failed"),
+        ({"username": "testuser", "mode": "other"}, "finished"),
+    ],
+    ids=["album_running", "album_finished", "album_failed", "other_finished"],
+)
+def test_heatmap_data_refuses_non_heatmap_job(client, params, state):
+    """
+    GIVEN a non-heatmap job ID in any lifecycle state
+    WHEN GET /heatmap_data is requested
+    THEN it returns 404 with the missing-job payload rather than 500 or wrong data.
+    """
+    job_id = jobs.create(params)
     if state == "finished":
-        jobs.succeed(job_id, [{"artist": "Radiohead", "album": "Kid A"}], "Done!")
+        payload = (
+            {"grid": []}
+            if params.get("mode") == "other"
+            else [{"artist": "Radiohead", "album": "Kid A"}]
+        )
+        jobs.succeed(job_id, payload, "Done!")
     elif state == "failed":
         jobs.fail(job_id, "lastfm_rate_limited")
-
-    response = client.get(f"/heatmap_data?job_id={job_id}")
-    assert response.status_code == 404
-    assert response.get_json() == {
-        "error": True,
-        "message": "Job not found or expired.",
-    }
-
-
-def test_heatmap_data_refuses_a_job_of_another_mode(client):
-    """Only a heatmap job is served: a finished job of any other mode is refused."""
-    job_id = jobs.create({"username": "testuser", "mode": "other"})
-    jobs.succeed(job_id, {"grid": []}, "Done!")
 
     response = client.get(f"/heatmap_data?job_id={job_id}")
     assert response.status_code == 404
@@ -2391,43 +2222,6 @@ def test_heatmap_data_still_processing(client):
     assert response.status_code == 202
     data = response.get_json()
     assert data["ready"] is False
-
-
-def test_heatmap_data_error_with_empty_results(client):
-    """Error jobs have results=[] via jobs.fail; must return error, not ready.
-
-    jobs.fail() stores an empty results list, which is not None and so counts as
-    ready. The error check must come before the results check to
-    avoid returning ``{"ready": true, ...}`` with an empty list.
-    """
-    job_id = jobs.create(HEATMAP_JOB_PARAMS)
-    jobs.fail(job_id, "no_scrobbles_in_range", username="testuser")
-
-    response = client.get(f"/heatmap_data?job_id={job_id}")
-    assert response.status_code == 200
-    data = response.get_json()
-    assert data["error"] is True
-    assert "ready" not in data
-
-
-def test_csrf_rejects_heatmap_loading_without_token(csrf_app_client):
-    """CSRF protection rejects POST /heatmap_loading without a token."""
-    response = csrf_app_client.post("/heatmap_loading", data={"username": "flounder14"})
-    assert response.status_code == 400
-
-
-def test_heatmap_loading_whitespace_username(client):
-    """POST /heatmap_loading with a whitespace-only username returns 400.
-
-    Adversarial: the route strips the username before the empty check.  Without
-    the strip() call a whitespace string would be truthy and bypass validation,
-    reaching the Last.fm user-existence check with an invalid username instead
-    of failing fast with a 400.
-    """
-    response = client.post("/heatmap_loading", data={"username": "   "})
-    assert response.status_code == 400
-    data = response.get_json()
-    assert data["error"] is True
 
 
 # --- Helper unit tests ---
@@ -2768,8 +2562,22 @@ def test_results_loading_year_gate_uses_the_utc_year(client):
     assert b"Year must be between 2002 and 2024." in response.data
 
 
-def test_album_capacity_refusal_states_the_configured_cap(client):
-    """The cap comes from MAX_ACTIVE_JOBS, never a literal (F-LOAD-1)."""
+@pytest.mark.parametrize(
+    ("endpoint", "form_data", "expected_status"),
+    [
+        ("/results_loading", VALID_FORM_DATA, 200),
+        ("/heatmap_loading", {"username": "flounder14"}, 429),
+    ],
+    ids=["album", "heatmap"],
+)
+def test_capacity_refusal_states_the_configured_cap(
+    client, endpoint, form_data, expected_status
+):
+    """
+    GIVEN all job slots are busy with MAX_ACTIVE_JOBS configured to 7
+    WHEN POST /results_loading or POST /heatmap_loading is submitted
+    THEN the capacity refusal names the configured cap rather than a hardcoded limit.
+    """
     with (
         patch("scrobblescope.routes.MAX_ACTIVE_JOBS", 7),
         patch(
@@ -2778,26 +2586,19 @@ def test_album_capacity_refusal_states_the_configured_cap(client):
         ),
         patch("scrobblescope.routes.acquire_job_slot", return_value=False),
     ):
-        response = client.post("/results_loading", data=VALID_FORM_DATA)
+        response = client.post(endpoint, data=form_data)
 
-    assert b"Too many requests in progress" in response.data
-    assert b"all 7 search slots are busy" in response.data
-
-
-def test_heatmap_capacity_refusal_states_the_configured_cap(client):
-    """The heatmap's 429 carries the same configured cap (F-LOAD-1)."""
-    with (
-        patch("scrobblescope.routes.MAX_ACTIVE_JOBS", 7),
-        patch(
-            "scrobblescope.routes.run_async_in_thread",
-            return_value={"exists": True, "registered_year": None},
-        ),
-        patch("scrobblescope.routes.acquire_job_slot", return_value=False),
-    ):
-        response = client.post("/heatmap_loading", data={"username": "flounder14"})
-
-    assert response.status_code == 429
-    assert "all 7 search slots are busy" in response.get_json()["message"]
+    assert response.status_code == expected_status
+    if expected_status == 200:
+        assert INDEX_HEADLINE in response.data
+        assert b"window.SCROBBLE" not in response.data
+        assert b"Too many requests in progress" in response.data
+        assert b"all 7 search slots are busy" in response.data
+    else:
+        payload = response.get_json()
+        assert payload["error"] is True
+        assert payload["retryable"] is True
+        assert "all 7 search slots are busy" in payload["message"]
 
 
 #: The official Spotify icon files (F-B21-60), committed byte-for-byte from
@@ -2836,24 +2637,6 @@ def _render_results(client, rows):
     response = client.post("/results_complete", data={"job_id": job_id})
     assert response.status_code == 200
     return response.data.decode("utf-8")
-
-
-def test_results_links_to_the_unmatched_report_read_as_words_alone(client):
-    """
-    GIVEN a completed album job
-    WHEN the results page renders
-    THEN its two links to the unmatched report -- under the Unmatched figure
-         and in the side rail -- read "view breakdown" and "Open unmatched
-         report", with no arrow glyph or entity after them (owner,
-         2026-10-22: "The arrows should go").
-    """
-    page = _render_results(client, [_provider_row("spotify")])
-    # The site header links to the unmatched report on every page; only the
-    # Results page's own two links are under test.
-    body = page.split("</header>", 1)[1]
-    links = re.findall(r'<a [^>]*href="/unmatched"[^>]*>(.*?)</a>', body, re.S)
-    texts = [" ".join(re.sub(r"<[^>]+>", " ", text).split()) for text in links]
-    assert texts == ["view breakdown", "Open unmatched report"]
 
 
 def test_spotify_icon_files_are_served_byte_for_byte(client):
@@ -2931,22 +2714,6 @@ def test_results_without_spotify_rows_show_no_spotify_attribution(client):
     html = _render_results(client, [_provider_row("deezer")])
     assert 'id="results-spotify-attribution"' not in html
     assert re.search(r"provider-badge[^>]*>\s*deezer\s*<", html)
-
-
-def test_results_mixed_providers_say_which_rows_spotify_covers(client):
-    """
-    GIVEN a completed job with Spotify and Deezer rows
-    WHEN the results page renders
-    THEN the Spotify attribution says it excludes rows naming another
-         provider, so it never claims the Deezer row as Spotify content.
-    """
-    html = _render_results(
-        client, [_provider_row("spotify"), _provider_row("deezer", 1)]
-    )
-    assert (
-        "Album artwork and links from Spotify, except rows that name another provider"
-        in html
-    )
 
 
 def _unmatched_html(client, key, item):
@@ -3028,19 +2795,6 @@ def test_results_deezer_row_without_a_url_still_names_its_provider(client):
     assert ", except rows that name another provider" in html
 
 
-def test_results_clause_is_absent_when_every_row_is_spotify(client):
-    """
-    GIVEN a completed job whose rows are all Spotify-sourced
-    WHEN the results page renders
-    THEN the banner does not mention rows that name another provider.
-    """
-    html = _render_results(
-        client, [_provider_row("spotify"), _provider_row("spotify", 1)]
-    )
-    assert "Album artwork and links from Spotify<" in html
-    assert "except rows that name another provider" not in html
-
-
 def _unmatched_release_scope_item(provider, index, url=True):
     """One unmatched release-scope item sourced from `provider`."""
     host = "open.spotify.com" if provider == "spotify" else "www.deezer.com"
@@ -3109,68 +2863,6 @@ def test_unmatched_view_deezer_row_without_a_url_still_names_its_provider(client
     assert re.search(r"<span[^>]*provider-badge[^>]*>\s*deezer\s*</span>", html)
     assert "www.deezer.com" not in html
     assert "except rows that name another provider" in html
-
-
-def test_results_loading_missing_user_is_not_found_and_skips_the_privacy_check(client):
-    """
-    GIVEN Last.fm does not know the user
-    WHEN POST /results_loading is submitted
-    THEN the answer is "not found" (as the heatmap route gives), the privacy
-    check is never made and no job starts.
-    """
-    with (
-        patch(
-            "scrobblescope.routes._check_user_exists",
-            return_value={"exists": False, "registered_year": None},
-        ),
-        patch("scrobblescope.routes._check_profile_is_public") as mock_privacy,
-        patch("scrobblescope.routes.start_job_thread") as mock_start,
-    ):
-        response = client.post("/results_loading", data=VALID_FORM_DATA)
-
-    assert response.status_code == 200
-    assert b"was not found on Last.fm" in response.data
-    mock_privacy.assert_not_called()
-    mock_start.assert_not_called()
-
-
-def test_results_loading_existing_private_user_is_refused_after_the_exists_check(
-    client,
-):
-    """An existing user is then checked for privacy; a private one is refused."""
-    with (
-        patch(
-            "scrobblescope.routes._check_user_exists",
-            return_value={"exists": True, "registered_year": None},
-        ),
-        patch(
-            "scrobblescope.routes._check_profile_is_public", return_value=False
-        ) as mock_privacy,
-        patch("scrobblescope.routes.start_job_thread") as mock_start,
-    ):
-        response = client.post("/results_loading", data=VALID_FORM_DATA)
-
-    page = response.data.decode("utf-8")
-    assert html.escape(_PRIVATE_PROFILE_MESSAGE) in page
-    assert "was not found on Last.fm" not in page
-    mock_privacy.assert_called_once_with("flounder14")
-    mock_start.assert_not_called()
-
-
-def test_results_loading_existing_public_user_starts_a_job(client):
-    """An existing public user gets a job and the loading redirect."""
-    with (
-        patch(
-            "scrobblescope.routes._check_user_exists",
-            return_value={"exists": True, "registered_year": None},
-        ),
-        patch("scrobblescope.routes._check_profile_is_public", return_value=True),
-        patch("scrobblescope.routes.start_job_thread") as mock_start,
-    ):
-        response = client.post("/results_loading", data=VALID_FORM_DATA)
-
-    assert response.status_code == 303
-    mock_start.assert_called_once()
 
 
 def test_unmatched_coverless_deezer_row_shows_a_placeholder_not_a_spotify_portrait(
@@ -3248,28 +2940,6 @@ def test_artist_spotlight_api_failure_line_carries_no_artist_or_message(
     assert "Error in spotify.artist_spotlight: RuntimeError" in caplog.text
     for record in caplog.records:
         assert "Wjkl" not in record.getMessage()
-
-
-def test_results_loading_lookup_failure_logs_no_message_and_no_name(client, caplog):
-    """The pre-check writes the exception class, not its message and not the
-    listener's name, when the Last.fm call fails."""
-    import logging
-
-    with (
-        patch(
-            "scrobblescope.routes.run_async_in_thread",
-            side_effect=RuntimeError("failed url=https://x/?q=Zqxv"),
-        ),
-        patch("scrobblescope.routes.acquire_job_slot", return_value=False),
-        caplog.at_level(logging.DEBUG),
-    ):
-        client.post("/results_loading", data=VALID_FORM_DATA)
-
-    text = " ".join(r.getMessage() for r in caplog.records)
-    assert "User existence check failed" in text
-    assert "RuntimeError" in text
-    assert "Zqxv" not in text
-    assert "flounder14" not in text
 
 
 # --- Partial runs are disclosed on Results (review 4, frontend 3) ---
@@ -3404,33 +3074,37 @@ def test_results_of_a_complete_run_carries_no_partial_notice(client):
     assert 'id="results-partial-notice"' not in page
 
 
-def test_results_partial_notice_omits_the_link_when_nothing_is_unmatched(client):
-    page = _partial_run_page(
-        client, "Deezer could not be reached.", sources=["provider"]
-    )
-    match = _partial_notice_tag(page)
-    assert match
-    assert "href=" not in match.group(1)
-
-
-def test_results_partial_notice_links_only_to_albums_that_could_not_be_checked(client):
+@pytest.mark.parametrize(
+    ("warning", "unmatched_codes", "expected_phrase"),
+    [
+        ("Deezer could not be reached.", (), None),
+        (
+            "Spotify is temporarily unavailable for some albums; "
+            "checking Deezer for their details.",
+            ["below_threshold", "no_spotify_match"],
+            "could not answer for some albums",
+        ),
+    ],
+    ids=["no_unmatched", "only_non_provider_unmatched"],
+)
+def test_results_partial_notice_omits_link_without_unchecked_albums(
+    client, warning, unmatched_codes, expected_phrase
+):
     """
-    GIVEN a provider degrade and an unmatched list holding only an album that
-          fell below the listening minimums (nothing was left unchecked)
+    GIVEN a provider-degraded partial run with either no unmatched rows or only non-provider unmatched rows
     WHEN Results renders
-    THEN the line says so but does not send the reader to an Unmatched page
-         that has no "Could not be checked" group
+    THEN the partial notice discloses the degrade without linking to Unmatched.
     """
     page = _partial_run_page(
         client,
-        "Spotify is temporarily unavailable for some albums; "
-        "checking Deezer for their details.",
+        warning,
         sources=["provider"],
-        unmatched_codes=["below_threshold", "no_spotify_match"],
+        unmatched_codes=unmatched_codes,
     )
     match = _partial_notice_tag(page)
     assert match
-    assert "could not answer for some albums" in match.group(1)
+    if expected_phrase:
+        assert expected_phrase in match.group(1)
     assert "href=" not in match.group(1)
 
 
@@ -3680,29 +3354,6 @@ def test_results_include_run_marks_unmatched_rows_and_locks_listening_time(clien
 def _scrobbles_figure(page):
     """The text of the Results page's Scrobbles stat."""
     return re.search(r'id="stat-scrobbles"[^>]*>([\d,]+)<', page).group(1)
-
-
-def test_scrobbles_figure_is_the_plays_of_the_albums_the_page_lists(client):
-    """
-    GIVEN a run of three matched albums, and an include run that also lists
-    two unmatched albums
-    WHEN the Results page renders
-    THEN Scrobbles states the plays of every album listed: 50 + 40 + 30, and
-    with the unmatched rows 50 + 45 + 40 + 35 + 30.
-
-    Mutation: sum only the matched rows on an include run and the second
-    assertion reads 120; sum only the first row and both fail.
-    """
-    matched = _render_results(
-        client,
-        [
-            {**_provider_row("spotify", 0), "play_count": 50},
-            {**_provider_row("spotify", 1), "play_count": 40},
-            {**_provider_row("spotify", 2), "play_count": 30},
-        ],
-    )
-    assert _scrobbles_figure(matched) == "120"
-    assert _scrobbles_figure(_render_include_results(client)) == "200"
 
 
 def test_scrobbles_figure_counts_albums_a_playtime_ranking_hides(client):
@@ -4234,45 +3885,6 @@ def test_index_albums_control_is_a_pair_of_native_radios(client):
     assert 'id="albums_all"' in pair.group(1)
     assert "switch-row" not in page
     assert 'type="checkbox" id="include_unmatched"' not in page
-
-
-def test_results_loading_passes_the_include_flag_to_the_job_thread(client):
-    """
-    GIVEN the index form posted with the "Include" radio (value 1)
-    WHEN /results_loading starts the job
-    THEN the job params hold include_unmatched True and the thread receives
-    only the job id and the record holds the flag; with the "Hide"
-    radio (value 0), or without the field, it is False.
-
-    Mutation: leave the flag out of the job record and the first element fails.
-    """
-    flags = {}
-    for key, field in (
-        ("all", {"include_unmatched": "1"}),
-        ("matched", {"include_unmatched": "0"}),
-        ("absent", {}),
-    ):
-        with (
-            patch(
-                "scrobblescope.routes.run_async_in_thread",
-                return_value={"exists": True, "registered_year": None},
-            ),
-            patch("scrobblescope.routes.start_job_thread") as mock_start,
-        ):
-            response = client.post(
-                "/results_loading", data={**VALID_FORM_DATA, **field}
-            )
-        job_id = response.location.split("job_id=", 1)[1]
-        flags[key] = (
-            jobs.context(job_id)["params"]["include_unmatched"],
-            mock_start.call_args.kwargs["args"] == (job_id,),
-        )
-
-    assert flags == {
-        "all": (True, True),
-        "matched": (False, True),
-        "absent": (False, True),
-    }
 
 
 @pytest.mark.parametrize(

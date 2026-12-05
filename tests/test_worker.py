@@ -13,29 +13,6 @@ from scrobblescope.worker import (
 )
 
 
-def test_acquire_job_slot_succeeds_when_capacity_available():
-    """GIVEN a semaphore with available capacity
-    WHEN acquire_job_slot is called
-    THEN it returns True.
-    """
-    with patch(
-        "scrobblescope.worker._active_jobs_semaphore",
-        threading.BoundedSemaphore(2),
-    ):
-        assert acquire_job_slot() is True
-
-
-def test_acquire_job_slot_fails_when_at_capacity():
-    """GIVEN a semaphore at capacity
-    WHEN acquire_job_slot is called
-    THEN it returns False without blocking.
-    """
-    sem = threading.BoundedSemaphore(1)
-    sem.acquire(blocking=False)  # exhaust the single slot
-    with patch("scrobblescope.worker._active_jobs_semaphore", sem):
-        assert acquire_job_slot() is False
-
-
 def test_release_job_slot_restores_capacity():
     """GIVEN a slot has been acquired
     WHEN release_job_slot is called
@@ -114,43 +91,37 @@ def test_start_job_thread_releases_slot_on_thread_construction_failure():
         assert sem.acquire(blocking=False) is True
 
 
-def test_new_thread_event_loop_installs_a_default_loop_off_windows():
-    """GIVEN a non-Windows platform
-    WHEN new_thread_event_loop is called
-    THEN it creates the default loop, installs it as this thread's loop, and
-    returns it -- never touching ProactorEventLoop.
+@pytest.mark.parametrize(
+    ("platform", "used_attr", "unused_attr"),
+    [
+        pytest.param(
+            "linux", "new_event_loop", "ProactorEventLoop", id="non_windows_default"
+        ),
+        pytest.param(
+            "win32", "ProactorEventLoop", "new_event_loop", id="windows_proactor"
+        ),
+    ],
+)
+def test_new_thread_event_loop_selects_loop_by_platform(
+    platform, used_attr, unused_attr
+):
+    """
+    GIVEN a non-Windows or Windows platform
+    WHEN new_thread_event_loop builds and installs the thread's event loop
+    THEN Linux uses asyncio.new_event_loop and Windows uses ProactorEventLoop without calling the other.
     """
     loop = MagicMock()
-    proactor = MagicMock()
+    unused = MagicMock()
     with (
-        patch("sys.platform", "linux"),
-        patch("asyncio.new_event_loop", return_value=loop),
-        patch("asyncio.ProactorEventLoop", proactor, create=True),
+        patch("sys.platform", platform),
+        patch(f"asyncio.{used_attr}", return_value=loop, create=True),
+        patch(f"asyncio.{unused_attr}", unused, create=True),
         patch("asyncio.set_event_loop") as installed,
     ):
         assert new_thread_event_loop() is loop
 
     installed.assert_called_once_with(loop)
-    proactor.assert_not_called()
-
-
-def test_new_thread_event_loop_uses_a_proactor_loop_on_windows():
-    """GIVEN Windows, where Werkzeug's reloader can leave a SelectorEventLoop
-        policy in child threads and asyncpg then mis-negotiates Postgres
-    WHEN new_thread_event_loop is called
-    THEN it builds a ProactorEventLoop explicitly and installs that one.
-    """
-    loop = MagicMock()
-    with (
-        patch("sys.platform", "win32"),
-        patch("asyncio.ProactorEventLoop", return_value=loop, create=True),
-        patch("asyncio.new_event_loop") as default,
-        patch("asyncio.set_event_loop") as installed,
-    ):
-        assert new_thread_event_loop() is loop
-
-    installed.assert_called_once_with(loop)
-    default.assert_not_called()
+    unused.assert_not_called()
 
 
 def test_new_thread_event_loop_closes_the_loop_when_installing_it_fails():
@@ -219,10 +190,18 @@ def test_run_coroutine_builds_one_loop_then_closes_and_releases():
     assert released == [True]
 
 
-def test_run_coroutine_shares_the_protocol_but_not_the_failure_policy():
-    """GIVEN a run that fails
-    WHEN a policy is supplied
-    THEN the policy receives the exception, the loop still closes, and nothing propagates.
+@pytest.mark.parametrize(
+    "with_policy",
+    [
+        pytest.param(True, id="with_policy"),
+        pytest.param(False, id="without_policy"),
+    ],
+)
+def test_run_coroutine_handles_run_failure(with_policy):
+    """
+    GIVEN a coroutine run that raises RuntimeError with or without an on_run_error policy
+    WHEN run_coroutine_in_new_loop runs it
+    THEN any policy receives the exception, the loop closes, the slot releases, and nothing propagates.
     """
     from scrobblescope.worker import run_coroutine_in_new_loop
 
@@ -235,30 +214,13 @@ def test_run_coroutine_shares_the_protocol_but_not_the_failure_policy():
         _idle(),
         make_loop=lambda: loop,
         release_slot=lambda: released.append(True),
-        on_run_error=seen.append,
+        on_run_error=seen.append if with_policy else None,
     )
 
-    assert len(seen) == 1
-    assert isinstance(seen[0], RuntimeError)
+    if with_policy:
+        assert len(seen) == 1
+        assert isinstance(seen[0], RuntimeError)
     loop.close.assert_called_once_with()
-    assert released == [True]
-
-
-def test_run_coroutine_swallows_a_run_failure_when_no_policy_is_given():
-    """GIVEN a run that fails and no policy
-    WHEN the helper runs it
-    THEN the failure is silent and the slot is still released.
-    """
-    from scrobblescope.worker import run_coroutine_in_new_loop
-
-    loop = MagicMock()
-    loop.run_until_complete.side_effect = _explodes("pipeline exploded")
-    released = []
-
-    run_coroutine_in_new_loop(
-        _idle(), make_loop=lambda: loop, release_slot=lambda: released.append(True)
-    )
-
     assert released == [True]
 
 

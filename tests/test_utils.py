@@ -232,7 +232,6 @@ def test_cross_thread_limiters_share_global_throttle():
         (3599, "59 mins, 59 secs"),
         (3600, "1 hrs, 0 mins"),
         (3661, "1 hrs, 1 mins"),
-        (16200, "4 hrs, 30 mins"),
         (86400, "1 day, 0 hrs, 0 mins"),
         (172800, "2 days, 0 hrs, 0 mins"),
         (129600, "1 day, 12 hrs, 0 mins"),
@@ -260,21 +259,19 @@ def test_format_seconds(seconds, expected):
         (3599, "59m 59s"),
         (3600, "1h 0m"),
         (3661, "1h 1m"),
-        (16200, "4h 30m"),
         (86400, "1d 0h"),
         (129600, "1d 12h"),
         (0.4, "1s"),  # ceil rounds up fractional seconds
+        (-5, "-5s"),  # negative input is not clamped
     ],
 )
 def test_format_seconds_mobile(seconds, expected):
-    """format_seconds_mobile returns abbreviated max-2-unit strings."""
+    """
+    GIVEN a duration in seconds (zero, sub-second, multi-unit, or negative)
+    WHEN format_seconds_mobile formats it
+    THEN it returns an abbreviated max-2-unit string without clamping negatives.
+    """
     assert format_seconds_mobile(seconds) == expected
-
-
-def test_format_seconds_mobile_negative_passes_through():
-    """Negative input is not clamped (matches format_seconds behavior)."""
-    result = format_seconds_mobile(-5)
-    assert result == "-5s"
 
 
 # ------------------------------------------------------------------ #

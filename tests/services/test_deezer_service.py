@@ -263,12 +263,20 @@ async def test_fetch_deezer_album_raises_unavailable_when_tracks_fail():
 
 
 @pytest.mark.asyncio
-async def test_fetch_deezer_album_skips_a_track_with_a_null_title():
+@pytest.mark.parametrize(
+    "bad_track",
+    [
+        {"title": None, "duration": 50},
+        {"duration": 50},
+    ],
+    ids=["null_title", "missing_title_key"],
+)
+async def test_fetch_deezer_album_skips_tracks_without_string_title(bad_track):
     """
-    GIVEN /album/{id}/tracks lists a track whose title is null
+    GIVEN /album/{id}/tracks lists a track with a null title or missing title key
     WHEN fetch_deezer_album runs
-    THEN that track is skipped and the rest are returned, instead of a
-    TypeError from normalising None failing the job (F-B23-24).
+    THEN that track is skipped without raising TypeError or KeyError and the
+    remaining tracks are returned (F-B23-24, Codex 4140219711).
     """
     session = MagicMock()
 
@@ -281,7 +289,7 @@ async def test_fetch_deezer_album_skips_a_track_with_a_null_title():
     tracks_resp.json = AsyncMock(
         return_value={
             "data": [
-                {"title": None, "duration": 50},
+                bad_track,
                 {"title": "Real Track", "duration": 200},
             ]
         }
@@ -338,58 +346,30 @@ async def test_search_failure_lines_carry_no_album_or_artist(caplog):
 
 
 @pytest.mark.asyncio
-async def test_fetch_deezer_album_skips_a_track_with_no_title_key():
+@pytest.mark.parametrize(
+    ("status", "body"),
+    [
+        (200, {"error": {"type": "Exception", "code": 4}}),
+        (429, None),
+    ],
+    ids=["http_200_quota_4", "http_429"],
+)
+async def test_search_deezer_album_raises_rate_limited_when_throttled_every_attempt(
+    status, body
+):
     """
-    GIVEN /album/{id}/tracks lists a track object with no ``title`` key at all
-    WHEN fetch_deezer_album runs
-    THEN that track is skipped and the rest are returned: the old filter read
-    a missing title as "" (a str), passed it, and t["title"] raised KeyError,
-    losing the album's Deezer metadata (Codex 4140219711).
-    """
-    session = MagicMock()
-
-    album_resp = AsyncMock()
-    album_resp.status = 200
-    album_resp.json = AsyncMock(return_value={"id": 1, "link": "https://x/1"})
-
-    tracks_resp = AsyncMock()
-    tracks_resp.status = 200
-    tracks_resp.json = AsyncMock(
-        return_value={
-            "data": [
-                {"duration": 50},
-                {"title": "Real Track", "duration": 200},
-            ]
-        }
-    )
-
-    def route(url, params=None, **kwargs):
-        if url.endswith("/tracks"):
-            return make_response_context(tracks_resp)
-        return make_response_context(album_resp)
-
-    session.get.side_effect = route
-
-    with patch(
-        "scrobblescope.deezer.get_deezer_limiter", return_value=NoopAsyncContext()
-    ):
-        result = await fetch_deezer_album(session, 1)
-
-    assert result.track_durations == {"real track": 200}
-
-
-@pytest.mark.asyncio
-async def test_search_deezer_album_raises_when_throttled_not_no_match():
-    """
-    GIVEN Deezer answers its quota error (code 4) on every attempt
+    GIVEN Deezer throttles every attempt with HTTP 200 quota error code 4 or
+    HTTP 429
     WHEN search_deezer_album runs
-    THEN it raises ProviderError deezer_rate_limited, not None: a throttled
-    search says nothing about whether the album exists (Codex 4140219720).
+    THEN ProviderError deezer_rate_limited is raised rather than returning None
+    (Codex 4140219720).
     """
     session = MagicMock()
     resp = AsyncMock()
-    resp.status = 200
-    resp.json = AsyncMock(return_value={"error": {"type": "Exception", "code": 4}})
+    resp.status = status
+    resp.headers = {}
+    if body is not None:
+        resp.json = AsyncMock(return_value=body)
     session.get.return_value = make_response_context(resp)
 
     with (
@@ -652,29 +632,6 @@ async def test_deezer_http_429_honours_retry_after_then_succeeds():
 
     assert result == 7
     mock_sleep.assert_awaited_once_with(3)
-
-
-@pytest.mark.asyncio
-async def test_deezer_http_429_on_every_attempt_raises_rate_limited_not_no_match():
-    """
-    GIVEN Deezer answers HTTP 429 on every attempt
-    WHEN search_deezer_album runs
-    THEN ProviderError deezer_rate_limited is raised, not None.
-    """
-    session = MagicMock()
-    session.get.return_value = make_response_context(_http_status(429))
-
-    with (
-        patch(
-            "scrobblescope.deezer.get_deezer_limiter", return_value=NoopAsyncContext()
-        ),
-        patch("asyncio.sleep", new_callable=AsyncMock),
-    ):
-        with pytest.raises(ProviderError) as excinfo:
-            await search_deezer_album(session, "Artist", "Album", retries=2)
-
-    assert excinfo.value.code == "deezer_rate_limited"
-    assert session.get.call_count == 2
 
 
 @pytest.mark.asyncio

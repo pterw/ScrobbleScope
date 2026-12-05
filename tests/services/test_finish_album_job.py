@@ -172,53 +172,18 @@ async def test_the_shared_step_writes_no_lastfm_only_stats():
 
 
 @pytest.mark.asyncio
-async def test_the_albums_choice_reaches_the_enrichment_tail():
-    """
-    GIVEN a request that asks for unmatched albums to be listed (include_unmatched)
-    WHEN the publish step runs
-    THEN the tail that merges them is told so.
-
-    Planted defect: drop the argument on the way to ``_process_filtered_albums``.
-    """
-    selection, _ = lastfm_albums(ELIGIBLE, plays_seen=50)
-    job_id = jobs.create(TEST_JOB_PARAMS)
-    tail = AsyncMock(return_value=[])
-
-    with patch("scrobblescope.orchestrator._process_filtered_albums", tail):
-        await finish_album_job(
-            job_id,
-            selection,
-            dataclasses.replace(ALBUM, include_unmatched=True),
-            overall_start_time=0.0,
-        )
-
-    assert tail.await_args.kwargs["include_unmatched"] is True
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("field", "value", "argument"),
-    [
-        ("year", 2019, 2),
-        ("sort_mode", "alphabetical", 3),
-        ("release_scope", "decade", 4),
-        ("decade", "1990s", 5),
-        ("release_year", 1997, 6),
-        ("limit_results", "25", 7),
-    ],
-)
-async def test_each_request_field_reaches_the_enrichment_tail(field, value, argument):
+async def test_all_request_fields_reach_the_enrichment_tail():
     """
     GIVEN a request whose fields all differ from one another
     WHEN the publish step runs
-    THEN the tail receives each field in its own place, unchanged, and the
-    job's progress stood at 20 when the tail was called.
+    THEN the enrichment tail receives every field (including
+    include_unmatched) in its exact slot and job progress stands at 20.
 
     ``min_plays`` and ``min_tracks`` are not read here: ``select_albums``
     applied them before the publish step.
 
     Planted defects: swap ``decade`` and ``release_year``; pass ``year + 1``;
-    drop the ``jobs.advance(job_id, 20, ...)`` call.
+    drop ``include_unmatched`` or the ``jobs.advance(job_id, 20, ...)`` call.
     """
     selection, _ = lastfm_albums(ELIGIBLE, plays_seen=50)
     job_id = jobs.create(TEST_JOB_PARAMS)
@@ -243,9 +208,16 @@ async def test_each_request_field_reaches_the_enrichment_tail(field, value, argu
     with patch("scrobblescope.orchestrator._process_filtered_albums", tail):
         await finish_album_job(job_id, selection, request, overall_start_time=7.5)
 
-    assert seen["args"][0] == job_id
-    assert seen["args"][1] == ELIGIBLE
-    assert seen["args"][argument] == value
-    assert seen["args"][8] == 7.5
+    assert seen["args"] == (
+        job_id,
+        ELIGIBLE,
+        2019,
+        "alphabetical",
+        "decade",
+        "1990s",
+        1997,
+        "25",
+        7.5,
+    )
     assert seen["kwargs"] == {"include_unmatched": True}
     assert seen["progress"] == 20

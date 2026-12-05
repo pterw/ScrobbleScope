@@ -73,30 +73,6 @@ async def test_returns_default_after_all_retries_exhausted(caplog):
 
 
 @pytest.mark.asyncio
-async def test_respects_retry_after_from_inner():
-    """When inner returns retry_after, loop sleeps and retries."""
-    calls = []
-
-    async def inner():
-        calls.append(1)
-        if len(calls) == 1:
-            return (None, 0.001, False)  # rate limited
-        return ("done", None, True)
-
-    result = await retry_with_semaphore(
-        inner,
-        retries=3,
-        is_done=lambda t: t[2],
-        get_retry_after=lambda t: t[1],
-        extract_result=lambda t: t[0],
-        default=None,
-        backoff=lambda _: 0,
-    )
-    assert result == "done"
-    assert len(calls) == 2
-
-
-@pytest.mark.asyncio
 async def test_jitter_added_to_retry_after():
     """When jitter is provided, it's added to retry_after sleep."""
     slept = []
@@ -234,12 +210,6 @@ def _kwargs(**over):
     )
     base.update(over)
     return base
-
-
-def test_max_retry_after_default_is_30():
-    from scrobblescope import config
-
-    assert config.MAX_RETRY_AFTER_SECONDS == 30
 
 
 @pytest.mark.asyncio
@@ -452,7 +422,6 @@ async def test_a_failure_factory_can_decline_and_the_default_is_returned(monkeyp
         (None, 1),
         ("", 1),
         ("Wed, 21 Oct 2026 07:28:00 GMT", 1),
-        ("soon", 1),
         ("-5", 1),
     ],
 )
