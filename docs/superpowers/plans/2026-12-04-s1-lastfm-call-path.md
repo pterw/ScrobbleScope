@@ -166,7 +166,7 @@
 ## Delivery sequence
 
 - [ ] Commit this plan as the branch's first commit, `fix/s1-lastfm-call-path` (controller).
-- [ ] Task 1, Wave 1: the frozen interfaces (`lastfm_refused`, `Verdict.REFUSED`).
+- [x] Task 1, Wave 1: the frozen interfaces (`lastfm_refused`, `Verdict.REFUSED`).
 - [ ] Task 3, Wave 2, landed first: the routes map every verdict, and the docs state the Pro requirement.
 - [ ] Task 2, Wave 2, landed second: one call path in `lastfm.py`.
 - [ ] Acceptance (a), on the pull request's CI: `quality-gate` succeeds at the final head.
@@ -181,8 +181,8 @@
 
 Behaviour: decisions 5 and 6, minus the routes. After this task, a lookup that raises `ProviderError("lastfm", "refused")` makes the precheck answer `REFUSED`. Nothing produces that exception yet, so live behaviour is unchanged.
 
-- [ ] **Read and confirm.** Read `errors.py`, `routes/precheck.py` and `tests/test_precheck.py`. Grep that no other module defines a `refused` kind.
-- [ ] **RED.** Extend `tests/test_precheck.py` with one parametrized test: "a provider failure on either lookup gives the verdict its kind names". Each case's GIVEN / WHEN / THEN names its row. Run it red against BASE: `Verdict` has no `REFUSED`. The cases:
+- [x] **Read and confirm.** Read `errors.py`, `routes/precheck.py` and `tests/test_precheck.py`. Grep that no other module defines a `refused` kind.
+- [x] **RED.** Extend `tests/test_precheck.py` with one parametrized test: "a provider failure on either lookup gives the verdict its kind names". Each case's GIVEN / WHEN / THEN names its row. Run it red against BASE: `Verdict` has no `REFUSED`. The cases:
   - refused on existence gives `REFUSED`, and privacy is not asked;
   - refused on privacy gives `REFUSED`;
   - rate limited on existence gives `UNAVAILABLE`;
@@ -203,16 +203,16 @@ Behaviour: decisions 5 and 6, minus the routes. After this task, a lookup that r
   def test_a_provider_failure_gives_the_verdict_its_kind_names(lookup, kind, expected): ...
   ```
 
-- [ ] **RED, the code.** Add a second, small parametrized test to `tests/test_precheck.py`: "a refused provider failure is classified as lastfm_refused", over `classify_exception_to_error_code(exc) == expected`. The cases:
+- [x] **RED, the code.** Add a second, small parametrized test to `tests/test_precheck.py`: "a refused provider failure is classified as lastfm_refused", over `classify_exception_to_error_code(exc) == expected`. The cases:
   - `ProviderError("lastfm", "refused")` gives `lastfm_refused`: red at BASE, since there is no `ERROR_CODES` entry and the classifier answers None;
   - `ProviderError("lastfm", "unavailable")` gives `lastfm_unavailable`: green at BASE, since that code already exists.
 
   The `ERROR_CODES` entry gets no mutation in "Prove it bites": deleting it makes the refused row red. `tests/services/test_orchestrator_helpers.py` is not touched: it belongs to the peer controller's open test PRs (controller ruling, R8).
-- [ ] **GREEN.** Add the `ERROR_CODES` entry and the `ProviderError` docstring (decision 5). Add `Verdict.REFUSED`, `REFUSED_MESSAGE` and the narrow `except` ahead of the broad one (decision 6). Update the module docstring's verdict sentence.
-- [ ] **Prove it bites.** Make two temporary changes and see the named cases fail, then undo them:
+- [x] **GREEN.** Add the `ERROR_CODES` entry and the `ProviderError` docstring (decision 5). Add `Verdict.REFUSED`, `REFUSED_MESSAGE` and the narrow `except` ahead of the broad one (decision 6). Update the module docstring's verdict sentence.
+- [x] **Prove it bites.** Make two temporary changes and see the named cases fail, then undo them:
   - move the refused `except` after the broad one: the refused rows answer `UNAVAILABLE`;
   - drop the `kind` check: the rate-limited rows answer `REFUSED`.
-- [ ] **Gates and commit.** Run the gates from the Dispatch section, with the side-task entry and measured count. Commit `feat(precheck): Add the refused Last.fm verdict and its error code`. The body says why: S1's two parallel tasks build on this frozen code and verdict.
+- [x] **Gates and commit.** Run the gates from the Dispatch section, with the side-task entry and measured count. Commit `feat(precheck): Add the refused Last.fm verdict and its error code`. The body says why: S1's two parallel tasks build on this frozen code and verdict.
 
 **Acceptance:**
 - the new table is green and was shown red;

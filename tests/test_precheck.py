@@ -8,6 +8,11 @@ from unittest.mock import patch
 import pytest
 
 from scrobblescope import routes
+from scrobblescope.errors import (
+    ERROR_CODES,
+    ProviderError,
+    classify_exception_to_error_code,
+)
 from scrobblescope.routes.precheck import (
     UNAVAILABLE_MESSAGE,
     UserCheck,
@@ -125,6 +130,66 @@ def test_an_outage_on_the_privacy_check_is_unavailable_never_public():
         ),
     ):
         assert check_lastfm_user("flounder14") == UserCheck(Verdict.UNAVAILABLE)
+
+
+@pytest.mark.parametrize(
+    "lookup, kind, expected",
+    [
+        ("_check_user_exists", "refused", "refused"),
+        ("_check_profile_is_public", "refused", "refused"),
+        ("_check_user_exists", "rate_limited", "unavailable"),
+        ("_check_profile_is_public", "rate_limited", "unavailable"),
+    ],
+    ids=[
+        "refused-on-existence",
+        "refused-on-privacy",
+        "rate-limited-on-existence",
+        "rate-limited-on-privacy",
+    ],
+)
+def test_a_provider_failure_gives_the_verdict_its_kind_names(lookup, kind, expected):
+    """
+    GIVEN one lookup (existence or privacy) raises ProviderError("lastfm", kind),
+    the other answering as a known public user
+    WHEN the pre-check runs
+    THEN a refused kind answers REFUSED and any other kind UNAVAILABLE; after a
+    refused or failed existence lookup, privacy is never asked.
+
+    Mutation: move the refused `except` after the broad one and the refused rows
+    answer UNAVAILABLE; drop its `kind` check and the rate-limited rows answer
+    REFUSED.
+    """
+    assert Verdict.REFUSED != Verdict.UNAVAILABLE
+    with (
+        patch(
+            "scrobblescope.routes._check_user_exists", return_value=KNOWN
+        ) as existence,
+        patch(
+            "scrobblescope.routes._check_profile_is_public", return_value=True
+        ) as privacy,
+    ):
+        mocks = {"_check_user_exists": existence, "_check_profile_is_public": privacy}
+        mocks[lookup].side_effect = ProviderError("lastfm", kind)
+        assert check_lastfm_user("flounder14") == UserCheck(Verdict(expected))
+
+    if lookup == "_check_user_exists":
+        privacy.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "kind, expected",
+    [("refused", "lastfm_refused"), ("unavailable", "lastfm_unavailable")],
+)
+def test_a_refused_provider_failure_is_classified_as_lastfm_refused(kind, expected):
+    """
+    GIVEN a Last.fm ProviderError of a given kind reaches a job's classifier
+    WHEN it is classified
+    THEN a refusal answers lastfm_refused (not retryable) and an outage
+    lastfm_unavailable, never None (which would publish internal_error).
+    """
+    code = classify_exception_to_error_code(ProviderError("lastfm", kind))
+    assert code == expected
+    assert ERROR_CODES[code]["retryable"] is (kind != "refused")
 
 
 def test_the_messages_the_routes_show():

@@ -239,6 +239,19 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Add the refused Last.fm verdict and its error code
+
+Side task, no batch tag, branch `fix/s1-lastfm-call-path` (plan
+`docs/superpowers/plans/2026-12-04-s1-lastfm-call-path.md`, Task 1): adds
+the `lastfm_refused` entry to `ERROR_CODES` in `scrobblescope/errors.py`,
+names the `refused` kind in the `ProviderError` docstring, and adds
+`Verdict.REFUSED` and `REFUSED_MESSAGE` to `scrobblescope/routes/precheck.py`.
+`check_lastfm_user` answers `REFUSED` when either lookup raises
+`ProviderError("lastfm", "refused")`; any other `ProviderError` stays
+`UNAVAILABLE`. Nothing raises that kind yet, so live behaviour is unchanged;
+Tasks 2 and 3 build on this frozen code and verdict. Two parametrized tests
+in `tests/test_precheck.py` (6 cases) were shown red at BASE, then green.
+
 ### 2026-12-05 - Plan the S1 Last.fm call path
 
 Side task, no batch tag, branch `fix/s1-lastfm-call-path` (work order
@@ -296,23 +309,3 @@ Deviations: none.
 Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
 was not re-run, docs only; `pytest --collect-only` in the main checkout
 collects 3169 now that D7 parked the untracked mutation-runner test).
-
-### 2026-10-31 - Rewrite DEVELOPMENT as a contributor's guide
-
-Side task, no batch tag, branch `docs/readme-development-rewrite` (plan Task
-5): `DEVELOPMENT.md` is rewritten from 1009 lines to a contributor's guide
-that takes a reader from setup to a passing test run and shows each tracked
-tool running with a short excerpt of its real output. It drops the stale
-history, skills and manual-release claims, keeps the `Frontend asset build`
-and `Frontend browser gate` headings the README links, and states that it
-grants no agent authority. Review rulings applied at the landing: the
-worktree guard text says `WT010` warns on uncommitted or untracked files,
-and the two `DEVELOPMENT.md` descriptions in `docs/AGENT_DOC_MAP.md` now
-match the new page. The other live descriptions in `README.md` were checked
-and still hold. Docs only.
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
-was not re-run at the landing, docs only; the code phase ran the suites to
-capture output).
