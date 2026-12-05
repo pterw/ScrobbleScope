@@ -5,6 +5,7 @@ import pytest
 from scrobblescope.unmatched import (
     REASON_BELOW_THRESHOLD,
     REASON_NO_SPOTIFY_MATCH,
+    REASON_PROVIDER_UNAVAILABLE,
     REASON_RELEASE_SCOPE,
     describe_shortfall,
     group_unmatched_albums,
@@ -42,7 +43,8 @@ def test_partition_albums_by_threshold_keeps_each_exclusion_once():
     assert item["min_plays"] == 10
     assert item["min_tracks"] == 3
     assert item["shortfall"] == "3 plays and 1 track short"
-    assert item["reason"]
+    assert "7 times across 2 unique tracks" in item["reason"]
+    assert "10 plays and 3 unique tracks" in item["reason"]
 
 
 @pytest.mark.parametrize(
@@ -65,7 +67,11 @@ def test_describe_shortfall_names_only_the_measures_that_fell_short(counts, expe
 
 
 def test_group_unmatched_albums_groups_by_reason_code():
-    """Albums with different release years must group under the single release_scope code."""
+    """
+    GIVEN unmatched albums across release_scope, no_spotify_match, and provider_unavailable
+    WHEN group_unmatched_albums aggregates them
+    THEN items group by reason_code with accurate counts and category titles.
+    """
     data = {
         "art1|alb1": {
             "artist": "Artist 1",
@@ -85,21 +91,30 @@ def test_group_unmatched_albums_groups_by_reason_code():
             "reason": "No Spotify match",
             "reason_code": REASON_NO_SPOTIFY_MATCH,
         },
+        "art4|alb4": {
+            "artist": "Artist 4",
+            "album": "Album 4",
+            "reason": "Spotify unavailable",
+            "reason_code": REASON_PROVIDER_UNAVAILABLE,
+        },
     }
 
     groups, counts, metadata = group_unmatched_albums(data)
 
-    assert len(groups) == 2
+    assert len(groups) == 3
     assert counts[REASON_RELEASE_SCOPE] == 2
     assert counts[REASON_NO_SPOTIFY_MATCH] == 1
+    assert counts[REASON_PROVIDER_UNAVAILABLE] == 1
     assert len(groups[REASON_RELEASE_SCOPE]) == 2
     assert len(groups[REASON_NO_SPOTIFY_MATCH]) == 1
+    assert len(groups[REASON_PROVIDER_UNAVAILABLE]) == 1
     # Sentence case, and the control is named as the search form labels it.
     assert metadata[REASON_RELEASE_SCOPE]["title"] == "Outside release filter"
     assert metadata[REASON_RELEASE_SCOPE]["description"] == (
         "Albums released outside your release filter."
     )
     assert metadata[REASON_NO_SPOTIFY_MATCH]["title"] == "No match found"
+    assert metadata[REASON_PROVIDER_UNAVAILABLE]["title"] == "Could not be checked"
     # Row detail preserved
     assert (
         groups[REASON_RELEASE_SCOPE][0]["reason"]
