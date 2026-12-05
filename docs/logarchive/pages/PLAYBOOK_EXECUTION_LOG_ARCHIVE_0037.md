@@ -1,6 +1,26 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0037
 
+### 2026-10-31 - Rewrite DEVELOPMENT as a contributor's guide
+
+Side task, no batch tag, branch `docs/readme-development-rewrite` (plan Task
+5): `DEVELOPMENT.md` is rewritten from 1009 lines to a contributor's guide
+that takes a reader from setup to a passing test run and shows each tracked
+tool running with a short excerpt of its real output. It drops the stale
+history, skills and manual-release claims, keeps the `Frontend asset build`
+and `Frontend browser gate` headings the README links, and states that it
+grants no agent authority. Review rulings applied at the landing: the
+worktree guard text says `WT010` warns on uncommitted or untracked files,
+and the two `DEVELOPMENT.md` descriptions in `docs/AGENT_DOC_MAP.md` now
+match the new page. The other live descriptions in `README.md` were checked
+and still hold. Docs only.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
+was not re-run at the landing, docs only; the code phase ran the suites to
+capture output).
+
 ### 2026-10-31 - Rewrite the README around how ScrobbleScope is built
 
 Side task, no batch tag, branch `docs/readme-development-rewrite` (plan Task

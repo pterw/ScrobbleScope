@@ -119,9 +119,9 @@ under `.github/`. No code, no test, no workflow changes, so the test count stays
 
 ## Delivery sequence
 
-- [ ] Commit this plan as `docs/superpowers/plans/2026-12-04-s0-housekeeping.md`, the first commit on
+- [x] Commit this plan as `docs/superpowers/plans/2026-12-04-s0-housekeeping.md`, the first commit on
   `chore/s0-housekeeping` (controller).
-- [ ] Task 1 code phase (wave 1), then its landing.
+- [x] Task 1 code phase (wave 1), then its landing.
 - [ ] Acceptance: the pull request's CI is green (`quality-gate` success).
 
 ## Task 1: Mirror sentences, issue forms and Dependabot
@@ -133,21 +133,21 @@ under `.github/`. No code, no test, no workflow changes, so the test count stays
 **After:** the plan commit
 **Mode:** code (the landing commit adds the shared bookkeeping)
 
-- [ ] **Read** each target sentence with its whole paragraph (decisions 1 and 2); `AGENTS.md` "Agent skills" for
+- [x] **Read** each target sentence with its whole paragraph (decisions 1 and 2); `AGENTS.md` "Agent skills" for
   any further mirror claim. Read both models' `.github/ISSUE_TEMPLATE/` and `dependabot.yml` (deeper-reading and
   EXPRESSION, read only); `CONTRIBUTING.md`.
-- [ ] **Edit** the three sentences to decision 1's wording and add decision 2's sentence. Nothing else changes in
+- [x] **Edit** the three sentences to decision 1's wording and add decision 2's sentence. Nothing else changes in
   those documents.
-- [ ] **Write** the four YAML files per decisions 3-6.
-- [ ] **Sweep:** `git grep -n "frozen 2026-08-22"` in the three documents returns nothing (the remaining live hits
+- [x] **Write** the four YAML files per decisions 3-6.
+- [x] **Sweep:** `git grep -n "frozen 2026-08-22"` in the three documents returns nothing (the remaining live hits
   are only the work order and dated plans, not edited), and
   `git grep -n -E "convenience index|not maintained" docs/agents/global-rules.md` returns nothing.
-- [ ] **Parse:** pre-commit's `check-yaml` hook (`files: ^.*\.(yaml|yml)$`, `.github/` not excluded) parses all
+- [x] **Parse:** pre-commit's `check-yaml` hook (`files: ^.*\.(yaml|yml)$`, `.github/` not excluded) parses all
   four. Also check each form's schema: `name` and `description` present; every body `type` is one of `dropdown`,
   `input`, `textarea`, `markdown`; a dropdown has non-empty `options`; each required field sets
   `validations.required`; `id`s are unique.
-- [ ] **Pre-commit** on the seven files.
-- [ ] **Landing (controller):** commit `chore(github): Close the findings mirror, add issue forms and Dependabot`,
+- [x] **Pre-commit** on the seven files.
+- [x] **Landing (controller):** commit `chore(github): Close the findings mirror, add issue forms and Dependabot`,
   body: every `finding` issue is now closed with a link to its F-ID record, so "frozen snapshot" no longer
   describes it; outside reporters get structured forms that never ask for a key; Dependabot keeps the workflow
   actions current, pip stays on security updates. The untagged side-task entry goes directly after
