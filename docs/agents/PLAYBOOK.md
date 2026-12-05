@@ -239,6 +239,23 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Plan the S4a CI quick wins
+
+Side task, no batch tag, branch `ci/s4a-quick-wins` (work order
+`docs/superpowers/specs/2026-12-04-backlog-assessment-design.md`, card S4a):
+adds the reviewed plan
+`docs/superpowers/plans/2026-12-04-s4a-ci-quick-wins.md`. One task: a
+PR-only `concurrency` group with `cancel-in-progress`, so a newer push to a
+pull request cancels its superseded run, and `if: ${{ !cancelled() }}` on the
+`checks` steps after pre-commit, so one run reports every failure; the
+`quality-gate` aggregator is unchanged. Docs only; the plan is the branch's
+first commit.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
+was not re-run, docs only).
+
 ### 2026-12-04 - Put the pre-merge Gemini audit worktree on a named branch
 
 Side task, no batch tag, branch `docs/backlog-assessment` (Codex review of
@@ -298,22 +315,3 @@ Deviations: none.
 Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
 was not re-run at the landing, docs only; the code phase ran the suites to
 capture output).
-
-### 2026-10-31 - Rewrite the README around how ScrobbleScope is built
-
-Side task, no batch tag, branch `docs/readme-development-rewrite` (plan Task
-4): `README.md` is rewritten from the reviewed facts file and the dated cache
-measurement. It covers the three pipelines, graceful degradation, the cache,
-the Fly.io cost ceiling and the tech stack, and drops the changelog, the
-September section and the roadmap. Four new screenshots are added under
-`docs/images/`. The six older images are no longer referenced but are not
-deleted; the owner decides. Review rulings applied at the landing: the
-Charts row states only how the charts are built, ragged lines are rewrapped
-and the author contacts use the `**Term**: description` form. The plan now
-quotes the owner's "very stale" and says the raw cache figures live in
-`cache-measurement.md`, and its Task 1 to 4 boxes are ticked. Docs only.
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
-was not re-run, docs only).
