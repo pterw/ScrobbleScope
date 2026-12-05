@@ -3,7 +3,7 @@
 Last updated: 2026-12-04
 Status: Batch 23 is on hold since 2026-12-04 (opened 2026-09-21); Batch 22 closed 2026-09-20.
 PLAYBOOK Section 3 owns the current work order.
-3185 tests across 104 tracked test modules.
+3221 tests across 104 tracked test modules.
 **Rotation policy:** resolved and no-action findings rotate to
 `docs/history/findings/FINDINGS_ARCHIVE.md` at the next
 `doc_state_sync.py --fix` once their lifecycle record is checked (the

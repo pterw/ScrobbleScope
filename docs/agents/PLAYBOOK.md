@@ -239,6 +239,30 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Send every Last.fm call through one throttled path
+
+Side task, no batch tag, branch `fix/s1-lastfm-call-path` (plan
+`docs/superpowers/plans/2026-12-04-s1-lastfm-call-path.md`, Task 2, landed as
+`a28dd8d5`; closes #294): `scrobblescope/lastfm.py` builds every request in
+`_lastfm_request` and sends every uncached one through `_call_lastfm` under
+`get_lastfm_limiter()`, so the prechecks are throttled with the jobs; a
+cache hit takes no limiter and is never stored again. The body's error
+number decides the outcome before the HTTP status: 33, 10 and 26 are a
+refusal (`lastfm_refused`, not retried), 29 and HTTP 429 are rate
+limiting (a page-1 exhaustion ends the job as `lastfm_rate_limited`; the
+prechecks never wait on `Retry-After`), and an unexpected number logs at
+ERROR with the status and the number, never the key or the username. The
+`get_lastfm_limiter` docstring says the 10/s default is a measured
+instantaneous cap and that nothing enforces the ToS five-minute average.
+`tests/services/test_lastfm_service.py` and `tests/test_lastfm_job_results.py`
+pin the outcome tables. Plan Task 2 boxes ticked.
+
+Deviations: none beyond those the task review accepted (two tests merged
+into the answer matrix, one renamed).
+
+Validation: `pytest -q` -- **3221 passed** (3185 plus 36 cases; the landing
+gate-runner runs the scoped gates).
+
 ### 2026-12-05 - Map every precheck verdict in every route
 
 Side task, no batch tag, branch `fix/s1-lastfm-call-path` (plan
@@ -285,21 +309,3 @@ names the `refused` kind in the `ProviderError` docstring, and adds
 `UNAVAILABLE`. Nothing raises that kind yet, so live behaviour is unchanged;
 Tasks 2 and 3 build on this frozen code and verdict. Two parametrized tests
 in `tests/test_precheck.py` (6 cases) were shown red at BASE, then green.
-
-### 2026-12-05 - Plan the S1 Last.fm call path
-
-Side task, no batch tag, branch `fix/s1-lastfm-call-path` (work order
-`docs/superpowers/specs/2026-12-04-backlog-assessment-design.md`, card S1;
-closes #293 and #294 when it lands): adds the reviewed plan
-`docs/superpowers/plans/2026-12-04-s1-lastfm-call-path.md`. Task 1 freezes
-the `lastfm_refused` error code (message as the owner accepted it) and the
-`REFUSED` precheck verdict; Task 2 routes every Last.fm request through one
-private call path that takes the limiter and classifies the body's error
-number per the card's outcome tables; Task 3 makes every route map every
-verdict and states in README, DEPLOY and `.env.example` that the key owner
-needs Last.fm Pro. Docs only; the plan is the branch's first commit.
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
-was not re-run, docs only).

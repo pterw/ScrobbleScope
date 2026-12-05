@@ -1,6 +1,24 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0037
 
+### 2026-12-05 - Plan the S1 Last.fm call path
+
+Side task, no batch tag, branch `fix/s1-lastfm-call-path` (work order
+`docs/superpowers/specs/2026-12-04-backlog-assessment-design.md`, card S1;
+closes #293 and #294 when it lands): adds the reviewed plan
+`docs/superpowers/plans/2026-12-04-s1-lastfm-call-path.md`. Task 1 freezes
+the `lastfm_refused` error code (message as the owner accepted it) and the
+`REFUSED` precheck verdict; Task 2 routes every Last.fm request through one
+private call path that takes the limiter and classifies the body's error
+number per the card's outcome tables; Task 3 makes every route map every
+verdict and states in README, DEPLOY and `.env.example` that the key owner
+needs Last.fm Pro. Docs only; the plan is the branch's first commit.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
+was not re-run, docs only).
+
 ### 2026-12-04 - Put the pre-merge Gemini audit worktree on a named branch
 
 Side task, no batch tag, branch `docs/backlog-assessment` (Codex review of

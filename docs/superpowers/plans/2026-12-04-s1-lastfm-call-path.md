@@ -165,10 +165,10 @@
 
 ## Delivery sequence
 
-- [ ] Commit this plan as the branch's first commit, `fix/s1-lastfm-call-path` (controller).
+- [x] Commit this plan as the branch's first commit, `fix/s1-lastfm-call-path` (controller).
 - [x] Task 1, Wave 1: the frozen interfaces (`lastfm_refused`, `Verdict.REFUSED`).
-- [ ] Task 3, Wave 2, landed first: the routes map every verdict, and the docs state the Pro requirement.
-- [ ] Task 2, Wave 2, landed second: one call path in `lastfm.py`.
+- [x] Task 3, Wave 2, landed first: the routes map every verdict, and the docs state the Pro requirement.
+- [x] Task 2, Wave 2, landed second: one call path in `lastfm.py`.
 - [ ] Acceptance (a), on the pull request's CI: `quality-gate` succeeds at the final head.
 - [ ] Acceptance (b), owner-gated, after deploy: with the real key (Pro active) on the live app, validate one username, then run one album job to the results page. Record both in the PLAYBOOK entry of the next landing commit, or in the PR.
 
@@ -228,10 +228,10 @@ Behaviour: decisions 5 and 6, minus the routes. After this task, a lookup that r
 
 Behaviour: decisions 1 to 4, 7 and 8.
 
-- [ ] **Read and confirm.**
+- [x] **Read and confirm.**
   - Read `lastfm.py`, the `utils.py` retry, limiter and cache helpers, and the two test files.
   - Run `git grep -l "from scrobblescope.lastfm\|import scrobblescope.lastfm\|from tests.helpers" tests/` and run every file it lists.
-- [ ] **RED, the service matrix** (`tests/services/test_lastfm_service.py`). Write one parametrized test per call site, by answer.
+- [x] **RED, the service matrix** (`tests/services/test_lastfm_service.py`). Write one parametrized test per call site, by answer.
   - Precheck rows, for each of `check_user_exists` and `check_profile_is_public`:
     - 33 in a 403 is refused;
     - 33 in a 200 body is refused;
@@ -255,7 +255,7 @@ Behaviour: decisions 1 to 4, 7 and 8.
     - an uncached precheck enters it once;
     - a cache hit (precheck or page) never enters it.
   - The run fails against BASE for the right reasons: 33 and 10 are read as exists or public, a page 29 is "Malformed", and the prechecks never take the limiter. The rows marked characterization pass at BASE and must stay green.
-- [ ] **Rewrite the tests the card names, and the ones the design breaks.** These are edits, not additions:
+- [x] **Rewrite the tests the card names, and the ones the design breaks.** These are edits, not additions:
   - `test_check_user_exists_missing_registration_data`: `{}` is now unavailable. A `{"user": {}}` body keeps the "year unknown" case.
   - `test_check_profile_is_public_caches_only_a_well_formed_public_answer`: the odd 200 body now raises unavailable and is not cached.
   - `test_page_fetch_403_without_error_17_is_an_outage_not_a_private_profile`: the 10 and 26 rows move into the refused matrix. The unknown-body and not-JSON rows stay, as an outage logged with `HTTP 403`.
@@ -264,19 +264,19 @@ Behaviour: decisions 1 to 4, 7 and 8.
   - `test_fetch_recent_tracks_page_reports_an_unparseable_body`, `test_fetch_recent_tracks_page_unexpected_status_logs_no_body` and `test_page_fetch_reads_an_error_body_leniently_and_retries`: rewritten per decision 7. Their mocks set `json` rather than only `text`, since the read is now `json(content_type=None)`.
   - The precheck service tests that patch `aiohttp.ClientSession.get` also patch `get_lastfm_limiter` and `get_cached_response`, so that no test rides the real throttle or the shared cache.
   - The missing-user and private cases stay as they are.
-- [ ] **RED, the job results** (`tests/test_lastfm_job_results.py`, through `FakeLastfm` and `lastfm_edge`). Each test names its behaviour and uses the album pipeline, as the neighbouring tests do; both pipelines share `fetch_all_recent_tracks_async`, so there is no heatmap twin. Every case is scripted with `FakeLastfm`'s `statuses` and `pages`, except the first, which uses a small local wrapper in this file around `fake.get` (the first page-1 request answers 429, later ones delegate). `tests/helpers.py` is not changed.
+- [x] **RED, the job results** (`tests/test_lastfm_job_results.py`, through `FakeLastfm` and `lastfm_edge`). Each test names its behaviour and uses the album pipeline, as the neighbouring tests do; both pipelines share `fetch_all_recent_tracks_async`, so there is no heatmap twin. Every case is scripted with `FakeLastfm`'s `statuses` and `pages`, except the first, which uses a small local wrapper in this file around `fake.get` (the first page-1 request answers 429, later ones delegate). `tests/helpers.py` is not changed.
   - a page-1 429 that recovers gives complete results (characterization: green at BASE);
   - a page-1 429 on every attempt ends the job as `lastfm_rate_limited` (retryable);
   - a later page that answers 429 on every attempt makes the job `partial`, with `pages_dropped == 1` (characterization: green at BASE);
   - a later page answering 33 in a 403 fails the job as `lastfm_refused` (not retryable). A two-page fake with page 2 refused; the test asserts the job failure only. Cancellation of siblings is already pinned by `test_fetch_all_cancels_sibling_fetches_when_one_page_raises`.
-- [ ] **GREEN.** Build `LastfmAnswer`, `_lastfm_request`, `_call_lastfm`, `_cache_answer`, the classifier and the three mappings (decisions 1 to 4). Delete `_error_number` and the repeated endpoint literals, base params and cache reads that the call function replaces. Fix the limiter docstring (decision 8). Re-run every file from the grep above until green.
-- [ ] **Prove it bites.** Make each temporary change below, see the named test fail, then undo it:
+- [x] **GREEN.** Build `LastfmAnswer`, `_lastfm_request`, `_call_lastfm`, `_cache_answer`, the classifier and the three mappings (decisions 1 to 4). Delete `_error_number` and the repeated endpoint literals, base params and cache reads that the call function replaces. Fix the limiter docstring (decision 8). Re-run every file from the grep above until green.
+- [x] **Prove it bites.** Make each temporary change below, see the named test fail, then undo it:
   - drop the limiter from `_call_lastfm` (the limiter test);
   - classify 33 as `unexpected` (the refused rows);
   - give page 1 no `failure` (the `lastfm_rate_limited` job test);
   - take `ProviderError` out of `reraise` (the single-request refused page rows);
   - drop the 503 retry or the later-page `partial` path (the characterization rows).
-- [ ] **Pre-commit and nested gate-run, as code mode requires.** Run the gates from the Dispatch section. Write the patch and the report. The Handoff carries the side-task entry text, the closure of #294 and the commit subject `fix(lastfm): Send every Last.fm call through one throttled path`. The commit body says why: errors 33, 10 and 26 read as refusals, 29 and 429 as rate limiting, and the prechecks are throttled.
+- [x] **Pre-commit and nested gate-run, as code mode requires.** Run the gates from the Dispatch section. Write the patch and the report. The Handoff carries the side-task entry text, the closure of #294 and the commit subject `fix(lastfm): Send every Last.fm call through one throttled path`. The commit body says why: errors 33, 10 and 26 read as refusals, 29 and 429 as rate limiting, and the prechecks are throttled.
 
 **Acceptance:**
 - the matrix and job tests are green and were shown red;
