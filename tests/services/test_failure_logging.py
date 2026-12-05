@@ -48,6 +48,7 @@ def _assert_type_only_at_error(
     tracebacks = [
         r for r in caplog.records if r.levelno == logging.DEBUG and r.exc_info
     ]
+    assert all(MARKER not in r.getMessage() for r in tracebacks)
     assert any(MARKER in str(r.exc_info[1]) for r in tracebacks)
 
 
@@ -252,11 +253,31 @@ def test_heatmap_privacy_check_failure_logs_the_class_only_at_error(client, capl
     _assert_type_only_at_error(caplog, error_fragment="Profile privacy check failed")
 
 
-def test_heatmap_start_thread_failure_logs_the_class_only_at_error(client, caplog):
+@pytest.mark.parametrize(
+    ("endpoint", "form_data", "expected_status", "error_fragment"),
+    [
+        (
+            "/results_loading",
+            VALID_FORM_DATA,
+            200,
+            "Failed to start background task",
+        ),
+        (
+            "/heatmap_loading",
+            {"username": "someone"},
+            500,
+            "Failed to start heatmap task",
+        ),
+    ],
+    ids=["album", "heatmap"],
+)
+def test_start_thread_failure_logs_the_class_only_at_error(
+    client, caplog, endpoint, form_data, expected_status, error_fragment
+):
     """
-    GIVEN the heatmap thread cannot be started and its error text is a marker
-    WHEN POST /heatmap_loading runs
-    THEN the answer is 500 and ERROR carries the class only.
+    GIVEN a background thread start failure whose exception text carries a marker
+    WHEN POST /results_loading or POST /heatmap_loading runs
+    THEN the route responds safely and ERROR logs the class without leaking the marker.
     """
     with (
         patch(
@@ -272,10 +293,10 @@ def test_heatmap_start_thread_failure_logs_the_class_only_at_error(client, caplo
         ),
         caplog.at_level(logging.DEBUG),
     ):
-        response = client.post("/heatmap_loading", data={"username": "someone"})
+        response = client.post(endpoint, data=form_data)
 
-    assert response.status_code == 500
-    _assert_type_only_at_error(caplog, error_fragment="Failed to start heatmap task")
+    assert response.status_code == expected_status
+    _assert_type_only_at_error(caplog, error_fragment=error_fragment)
 
 
 LISTENER = "zz-listener-7"

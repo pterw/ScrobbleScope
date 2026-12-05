@@ -1,6 +1,114 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0037
 
+### 2026-12-04 - Tighten domain, plays, stats, unmatched, and heatmap tests (S6b)
+
+Side task, no batch tag, branch `gemini/s6-domain-plays-stats`, stacked
+on `gemini/s6-logging-privacy` (S6b Group 01 from the S6a audit of
+`866b4719`): tightened `tests/test_domain.py`, `tests/test_plays.py`,
+`tests/test_listening_stats.py`, `tests/test_unmatched.py`, and
+`tests/test_heatmap.py` (150 -> 128 tests). In `test_domain.py`, folded
+4 `normalize_name` tests into
+`test_normalize_name_nonempty_remainder_keys_unchanged`, merged 4 track
+normalization tests into `test_normalize_track_name`, removed 2 exact
+duplicates (`test_normalize_name_preserves_artist_edition_word`,
+`test_normalize_track_name_fullwidth_punctuation_converted`), and
+strengthened `test_normalize_name_no_collision_after_artist_fix` to
+assert exact tuple equality. In `test_plays.py`, merged Play/Window
+validation pairs (`test_a_play_refuses_non_utc_timestamp`,
+`test_a_window_refuses_invalid_bounds`) and removed 2 duplicates
+(`test_no_plays_give_all_zeros`, `test_plays_from_several_pages_are_merged`,
+still guarded by `test_fills_365_days` and `test_basic_counting`). In
+`test_listening_stats.py`, merged `test_utc_date_converts_offset_to_utc_day`
+and `test_album_play_statistics_counts`, removed 9 unit tests duplicated
+by `test_the_published_figures_are_the_ones_the_pinned_kpis_show` plus 2
+population prose pins (non-empty `population` remains guarded by
+`test_album_play_statistics_counts` and
+`test_statistics_reach_the_browser_through_heatmap_data`). In
+`test_unmatched.py`, folded shortfall/reason checks into
+`test_partition_albums_by_threshold_keeps_each_exclusion_once` and removed
+2 duplicates (`test_partition_albums_by_threshold_stores_the_shortfall_beside_the_reason`,
+`test_provider_unavailable_is_its_own_group_with_its_own_copy`, guarded by
+`test_group_unmatched_albums_groups_by_reason_code` and
+`tests/test_routes.py::test_unmatched_view_shows_the_could_not_be_checked_panel`).
+In `test_heatmap.py`, merged `test_zero_scrobbles_fires_no_scrobbles_error`
+and `test_heatmap_task_classifies_pipeline_crash`, removed 3 slot-release
+duplicates delegated to `tests/test_worker.py`, and removed 3 `TestErrorCode`
+constant/wording pins (`no_scrobbles_in_range` and `internal_error`
+remain guarded by `test_routes.py`, `test_jobs.py`, and `config/docsync.toml`).
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3150 passed** (through `with_browser_lock.py`
+with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
+`pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
+open the next S6b group PR once CI and Codex review complete.
+
+### 2026-12-04 - Tighten logging and failure-logging tests (S6b)
+
+Side task, no batch tag, branch `gemini/s6-logging-privacy`, stacked on
+`docs/backlog-assessment` (S6b Group 08 from the S6a audit of
+`866b4719`): tightened `tests/services/test_api_logging.py` and
+`tests/services/test_failure_logging.py`. Strengthened three false-green
+tests (`test_call_line_for_a_non_lastfm_provider_never_carries_a_method_value`
+now passes `method=`; `test_never_logs_the_query_string_end_to_end` asserts
+the DEBUG trace and INFO summary lines exist;
+`test_run_async_in_thread_error_log_never_carries_the_api_key` enables
+`DEBUG` on the root logger so `RedactingFormatter` actually runs on the
+traceback). Merged four near-duplicate groups into parametrized tests
+(`test_provider_for_host`, `test_lastfm_method_returns_none`,
+`test_summary_span_and_in_calls_arithmetic`,
+`test_redacting_formatter_formats_messages`) and removed two exact
+duplicate route failure-logging tests from
+`tests/services/test_failure_logging.py`
+(`test_validate_user_failure_logs_the_class_only_at_error`, still guarded
+on shared `routes/precheck.py` by
+`test_heatmap_existence_check_failure_logs_the_class_only_at_error` and
+`test_precheck_failure_never_logs_the_listener_name[validate-existence-lookup-raises]`;
+and `test_album_start_thread_failure_logs_the_class_only_at_error`, still
+guarded on shared `routes/admission.py` by
+`test_heatmap_start_thread_failure_logs_the_class_only_at_error`).
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3172 passed** (through `with_browser_lock.py`
+with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
+`pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
+open the next S6b group PR once stacked/base state is ready.
+<<<<<<< HEAD
+
+### 2026-12-04 - Put the pre-merge Gemini audit worktree on a named branch
+
+Side task, no batch tag, branch `docs/backlog-assessment` (Codex review of
+PR #295): the onboarding prompt's fallback, used while the work order is not
+yet on `main`, created Gemini's worktree on a detached HEAD, which the
+worktree guard reports as ERROR WT012, and the prompt says to stop on any
+ERROR. The fallback now creates the named branch `gemini/s6-audit` at the
+given commit; with no active batch the guard reports no error on it. Docs
+only.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
+was not re-run, docs only).
+=======
+>>>>>>> gemini/s6-domain-plays-stats
+
+### 2026-12-04 - Put the pre-merge Gemini audit worktree on a named branch
+
+Side task, no batch tag, branch `docs/backlog-assessment` (Codex review of
+PR #295): the onboarding prompt's fallback, used while the work order is not
+yet on `main`, created Gemini's worktree on a detached HEAD, which the
+worktree guard reports as ERROR WT012, and the prompt says to stop on any
+ERROR. The fallback now creates the named branch `gemini/s6-audit` at the
+given commit; with no active batch the guard reports no error on it. Docs
+only.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
+was not re-run, docs only).
+
 ### 2026-12-04 - Commit the backlog assessment and put Batch 23 on hold
 
 Side task, no batch tag, branch `docs/backlog-assessment` (owner rulings
