@@ -239,6 +239,51 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-04 - Tighten provider service tests (S6b)
+
+Side task, no batch tag, branch `gemini/s6-providers`, stacked on
+`gemini/s6-cache-db-repos` (S6b Group 06 from the S6a audit of `866b4719`):
+tightened `tests/services/test_deezer_service.py`,
+`tests/services/test_enrichment.py`, `tests/services/test_lastfm_logic.py`,
+`tests/services/test_musicbrainz_service.py`, and
+`tests/services/test_spotify_service.py` (`tests/test_provider_fixtures.py`
+unchanged, 100% keep; 191 -> 187 node IDs, -4). In
+`test_deezer_service.py`, merged the null-title and missing-title-key track
+skip checks into `test_fetch_deezer_album_skips_tracks_without_string_title`,
+and merged HTTP 200 code 4 and HTTP 429 exhaustion checks into
+`test_search_deezer_album_raises_rate_limited_when_throttled_every_attempt`.
+In `test_enrichment.py`, merged the Deezer row URL checks into
+`test_a_deezer_row_keeps_its_id_and_only_uses_a_stored_link` and removed
+dataclass field constant pin `test_album_metadata_holds_album_facts_only`
+(album-facts-only persistence guarded by
+`test_a_stored_row_carries_no_listening_fact`). In `test_lastfm_logic.py`,
+merged `test_fetch_top_albums_min_plays_filter` and
+`test_fetch_top_albums_min_tracks_filter` into
+`test_fetch_top_albums_excludes_albums_below_threshold`. In
+`test_musicbrainz_service.py`, merged the Lucene query formatting tests into
+`test_build_release_group_query`, merged the 4 candidate selection/score/
+mismatch/empty tests into
+`test_lookup_original_release_selects_matching_candidate`, merged the missing-
+contact and disabled-flag tests into `test_lookup_disabled_makes_no_request`,
+and removed duplicate
+`test_lookup_raises_when_musicbrainz_stays_throttled_not_no_match` (guarded by
+`test_exhausted_throttling_raises_and_caches_nothing[503-headers3-musicbrainz_unavailable]`).
+In `test_spotify_service.py`, folded `test_search_returns_none_on_empty_results`
+and `test_search_succeeds_on_first_try`'s `call_count == 1` check into
+`test_search_accepts_only_an_exact_artist_and_title_match`, removed the
+duplicate `Basspunk` self-titled case (guarded by the `audio stars` case),
+and de-flaked `test_job_threads_can_share_the_token_state_dict_without_error`
+against `FINDINGS.md` F-B23-47 by asserting non-None states and closed-loop
+pruning on `_token_states` deterministically while strengthening
+`test_a_finished_jobs_loop_is_released_by_the_next_token_fetch`.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3128 passed** (through `with_browser_lock.py`
+with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
+`pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
+open the next S6b group PR once CI and Codex review complete.
+
 ### 2026-12-04 - Tighten cache, DB, and testing script tests (S6b)
 
 Side task, no batch tag, branch `gemini/s6-cache-db-repos`, stacked on
@@ -386,35 +431,3 @@ Validation: `pytest -q` -- **3150 passed** (through `with_browser_lock.py`
 with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
 `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
 open the next S6b group PR once CI and Codex review complete.
-
-### 2026-12-04 - Tighten logging and failure-logging tests (S6b)
-
-Side task, no batch tag, branch `gemini/s6-logging-privacy`, stacked on
-`docs/backlog-assessment` (S6b Group 08 from the S6a audit of
-`866b4719`): tightened `tests/services/test_api_logging.py` and
-`tests/services/test_failure_logging.py`. Strengthened three false-green
-tests (`test_call_line_for_a_non_lastfm_provider_never_carries_a_method_value`
-now passes `method=`; `test_never_logs_the_query_string_end_to_end` asserts
-the DEBUG trace and INFO summary lines exist;
-`test_run_async_in_thread_error_log_never_carries_the_api_key` enables
-`DEBUG` on the root logger so `RedactingFormatter` actually runs on the
-traceback). Merged four near-duplicate groups into parametrized tests
-(`test_provider_for_host`, `test_lastfm_method_returns_none`,
-`test_summary_span_and_in_calls_arithmetic`,
-`test_redacting_formatter_formats_messages`) and removed two exact
-duplicate route failure-logging tests from
-`tests/services/test_failure_logging.py`
-(`test_validate_user_failure_logs_the_class_only_at_error`, still guarded
-on shared `routes/precheck.py` by
-`test_heatmap_existence_check_failure_logs_the_class_only_at_error` and
-`test_precheck_failure_never_logs_the_listener_name[validate-existence-lookup-raises]`;
-and `test_album_start_thread_failure_logs_the_class_only_at_error`, still
-guarded on shared `routes/admission.py` by
-`test_heatmap_start_thread_failure_logs_the_class_only_at_error`).
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3172 passed** (through `with_browser_lock.py`
-with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
-`pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
-open the next S6b group PR once stacked/base state is ready.

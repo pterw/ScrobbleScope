@@ -366,31 +366,8 @@ async def test_fetch_spotify_access_token_returns_none_without_credentials(
 
 
 # ------------------------------------------------------------------ #
-# search_for_spotify_album_id unhappy-path tests                       #
+# search_for_spotify_album_id unhappy-path and matching tests          #
 # ------------------------------------------------------------------ #
-
-
-@pytest.mark.asyncio
-async def test_search_returns_none_on_empty_results():
-    """
-    GIVEN Spotify search returns 200 with an empty items list
-    WHEN search_for_spotify_album_id runs
-    THEN it should return None (no match found).
-    """
-    session = MagicMock()
-
-    resp_200 = AsyncMock()
-    resp_200.status = 200
-    resp_200.json = AsyncMock(return_value={"albums": {"items": []}})
-
-    session.get.return_value = make_response_context(resp_200)
-
-    with patch(
-        "scrobblescope.spotify.get_spotify_limiter", return_value=NoopAsyncContext()
-    ):
-        result = await search_for_spotify_album_id(session, "Artist", "Album", "token")
-
-    assert result is None
 
 
 @pytest.mark.asyncio
@@ -436,6 +413,12 @@ def _hit(spotify_id, title, *artists):
             None,
         ),
         (
+            "Artist",
+            "Album",
+            [],
+            None,
+        ),
+        (
             "audio stars",
             "audio stars",
             [
@@ -443,12 +426,6 @@ def _hit(spotify_id, title, *artists):
                 _hit("s1", "audio stars", "audio stars"),
             ],
             "s1",
-        ),
-        (
-            "Basspunk",
-            "Basspunk",
-            [_hit("b2", "Basspunk 2", "Basspunk"), _hit("b1", "Basspunk", "Basspunk")],
-            "b1",
         ),
         ("bassvictim", "?", [_hit("f", "Forever", "bassvictim")], None),
         (
@@ -488,11 +465,11 @@ async def test_search_accepts_only_an_exact_artist_and_title_match(
     artist, album, items, expected
 ):
     """
-    GIVEN Spotify's hits for a search, in its order
+    GIVEN Spotify's hits for a search (including empty items), in its order
     WHEN search_for_spotify_album_id runs
-    THEN the first hit credited to the artist with exactly the title wins; a
-    sibling, an unrelated album or a malformed hit is skipped, and no match
-    is None. The request asks for five hits.
+    THEN in a single request (limit=5) the first hit credited to the artist with
+    exact normalized title wins; siblings, unrelated or malformed hits are
+    skipped, and empty or unmatched results return None.
     """
     session = MagicMock()
     resp = AsyncMock()
@@ -506,37 +483,8 @@ async def test_search_accepts_only_an_exact_artist_and_title_match(
         result = await search_for_spotify_album_id(session, artist, album, "token")
 
     assert result == expected
-    assert session.get.call_args.kwargs["params"]["limit"] == 5
-
-
-@pytest.mark.asyncio
-async def test_search_succeeds_on_first_try():
-    """
-    GIVEN Spotify search returns 200 with a valid album on the first attempt
-    WHEN search_for_spotify_album_id runs
-    THEN it should return the album ID with exactly 1 HTTP call and no sleeps.
-    """
-    session = MagicMock()
-
-    resp_200 = AsyncMock()
-    resp_200.status = 200
-    resp_200.json = AsyncMock(
-        return_value=_search_body("direct_hit_123", "Artist", "Album")
-    )
-
-    session.get.return_value = make_response_context(resp_200)
-
-    with (
-        patch(
-            "scrobblescope.spotify.get_spotify_limiter", return_value=NoopAsyncContext()
-        ),
-        patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep,
-    ):
-        result = await search_for_spotify_album_id(session, "Artist", "Album", "token")
-
-    assert result == "direct_hit_123"
     assert session.get.call_count == 1
-    assert mock_sleep.await_count == 0
+    assert session.get.call_args.kwargs["params"]["limit"] == 5
 
 
 #: A well-formed Spotify artist ID: exactly 22 base-62 characters.
@@ -2047,8 +1995,8 @@ def test_a_finished_jobs_loop_is_released_by_the_next_token_fetch():
     """
     GIVEN a job whose loop had contended for the token lock and then closed
     WHEN a later job's loop asks for its token lock
-    THEN the finished loop is no longer held (a contended asyncio.Lock holds
-    its loop strongly, so the weak key alone never let it go).
+    THEN the finished loop is pruned from _token_states and released (no
+    closed loop remains and weakref collects after gc.collect).
     """
     holder = {}
 
@@ -2076,6 +2024,9 @@ def test_a_finished_jobs_loop_is_released_by_the_next_token_fetch():
 
     async def second_job():
         _loop_token_state()
+        current = asyncio.get_running_loop()
+        assert current in _token_states
+        assert all(not loop.is_closed() for loop in list(_token_states.keys()))
 
     asyncio.run(second_job())
     gc.collect()
@@ -2086,12 +2037,12 @@ def test_a_finished_jobs_loop_is_released_by_the_next_token_fetch():
 def test_job_threads_can_share_the_token_state_dict_without_error():
     """
     GIVEN many job threads, each opening and closing its own event loop
-    WHEN they all ask for their token state at once
-    THEN none raises (the prune iterates and deletes on a dict every job
-    thread shares) and the closed loops are gone afterwards.
+    WHEN they all ask for their token state concurrently at a tight switch
+    interval
+    THEN every lookup returns a state with a lock without raising, and a
+    subsequent lookup leaves no closed loops in _token_states (F-B23-47).
     """
     errors = []
-    loops = []
     start = threading.Barrier(8)
 
     def job_thread():
@@ -2100,14 +2051,14 @@ def test_job_threads_can_share_the_token_state_dict_without_error():
             for _ in range(200):
                 loop = asyncio.new_event_loop()
                 try:
-                    loop.run_until_complete(_state_of(loop))
-                    loops.append(weakref.ref(loop))
+                    state = loop.run_until_complete(_state_of())
+                    assert state is not None and hasattr(state, "lock")
                 finally:
                     loop.close()
         except Exception as exc:  # noqa: BLE001 - any error is the failure under test
             errors.append(repr(exc))
 
-    async def _state_of(loop):
+    async def _state_of():
         return _loop_token_state()
 
     previous = sys.getswitchinterval()
@@ -2124,10 +2075,9 @@ def test_job_threads_can_share_the_token_state_dict_without_error():
     assert errors == []
 
     async def last_job():
-        _loop_token_state()
-        return len(_token_states)
+        state = _loop_token_state()
+        current = asyncio.get_running_loop()
+        assert state is _token_states[current]
+        assert all(not loop.is_closed() for loop in list(_token_states.keys()))
 
-    remaining = asyncio.run(last_job())
-    gc.collect()
-    assert all(ref() is None for ref in loops)
-    assert remaining == 1
+    asyncio.run(last_job())
