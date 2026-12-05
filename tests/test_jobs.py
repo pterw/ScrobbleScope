@@ -188,6 +188,33 @@ def test_report_phase_derives_the_percent_from_the_band(phase, done, total, expe
     }
 
 
+def test_album_phase_bands_tile_continuously_from_5_to_75():
+    """
+    GIVEN the four ordered album pipeline phases
+    WHEN jobs.report_phase computes start and end percentages for each band
+    THEN the bands tile contiguously from 5% to 75% with no gap or overlap.
+    """
+    phases = (
+        jobs.ALBUM_LASTFM_FETCH,
+        jobs.SPOTIFY_SEARCH,
+        jobs.SPOTIFY_DETAILS,
+        jobs.DEEZER_FALLBACK,
+    )
+    bounds = []
+    for phase in phases:
+        job_id = _new_job()
+        jobs.report_phase(job_id, phase, 0, 1, "start")
+        start = jobs.progress(job_id)["progress"]
+        jobs.report_phase(job_id, phase, 1, 1, "end")
+        end = jobs.progress(job_id)["progress"]
+        bounds.append((start, end))
+
+    assert bounds[0][0] == 5
+    assert bounds[-1][1] == 75
+    for prev_band, next_band in zip(bounds[:-1], bounds[1:], strict=True):
+        assert prev_band[1] == next_band[0]
+
+
 def test_start_clears_stats_phase_and_error_and_sets_the_message():
     job_id = _new_job()
     jobs.record_stat(job_id, "old", 1)
@@ -318,6 +345,8 @@ def test_fail_replaces_results_with_an_empty_list_and_clears_the_phase():
     ctx = jobs.context(job_id)
     assert ctx["results"] == []
     assert "phase" not in ctx["progress"]
+    assert ctx["progress"]["error"] is True
+    assert ctx["progress"]["progress"] == 100
 
 
 @pytest.mark.parametrize(
