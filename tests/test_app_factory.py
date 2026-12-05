@@ -17,21 +17,19 @@ _STRONG_KEY = "a" * 64
 
 
 class TestValidateSecretKey:
-    def test_raises_in_production_when_key_is_missing(self):
+    @pytest.mark.parametrize(
+        "secret_key",
+        ["", "dev", "changeme_in_production", "tooshort"],
+        ids=["missing", "dev", "changeme", "too_short"],
+    )
+    def test_raises_in_production_for_weak_key(self, secret_key):
+        """
+        GIVEN a missing, default, or short SECRET_KEY in production mode
+        WHEN _validate_secret_key runs
+        THEN it refuses startup with RuntimeError.
+        """
         with pytest.raises(RuntimeError, match="Refusing to start"):
-            _validate_secret_key("", is_dev_mode=False)
-
-    def test_raises_in_production_when_key_is_dev(self):
-        with pytest.raises(RuntimeError, match="Refusing to start"):
-            _validate_secret_key("dev", is_dev_mode=False)
-
-    def test_raises_in_production_when_key_is_changeme(self):
-        with pytest.raises(RuntimeError, match="Refusing to start"):
-            _validate_secret_key("changeme_in_production", is_dev_mode=False)
-
-    def test_raises_in_production_when_key_is_too_short(self):
-        with pytest.raises(RuntimeError, match="Refusing to start"):
-            _validate_secret_key("tooshort", is_dev_mode=False)
+            _validate_secret_key(secret_key, is_dev_mode=False)
 
     def test_warns_in_dev_mode_when_key_is_weak(self, caplog):
         with caplog.at_level(logging.WARNING):

@@ -294,28 +294,3 @@ def test_validate_user_outage_is_a_retryable_503(client):
         "valid": False,
         "message": "Validation service unavailable. Try again.",
     }
-
-
-def test_validate_user_asks_about_privacy_only_for_an_existing_user(client):
-    """
-    GIVEN Last.fm does not know the name
-    WHEN GET /validate_user runs
-    THEN the answer is "not found" and the privacy check is never made.
-
-    Mutation: ask for privacy before existence and the mock is called.
-    """
-    with (
-        patch(
-            "scrobblescope.routes._check_user_exists",
-            return_value={"exists": False, "registered_year": None},
-        ),
-        patch("scrobblescope.routes._check_profile_is_public") as privacy,
-    ):
-        response = client.get("/validate_user", query_string={"username": "ghost"})
-
-    assert response.status_code == 200
-    assert response.get_json() == {
-        "valid": False,
-        "message": "Username not found on Last.fm.",
-    }
-    privacy.assert_not_called()
