@@ -102,33 +102,41 @@ def test_drop_on_first_statement_retries_whole_step(monkeypatch, capsys):
     assert "ConnectionDoesNotExistError" in capsys.readouterr().err
 
 
-def test_non_transient_error_fails_after_one_attempt(monkeypatch, capsys):
-    state = _install(monkeypatch, [ValueError(f"bad value in {SECRET_DSN}")])
+@pytest.mark.parametrize(
+    ("exc", "expected_line", "leaked_word"),
+    [
+        (
+            ValueError(f"bad value in {SECRET_DSN}"),
+            "ERROR: Schema init failed (ValueError)",
+            "bad value",
+        ),
+        (
+            asyncpg.exceptions.InsufficientPrivilegeError(f"denied {SECRET_DSN}"),
+            "ERROR: Schema init failed (InsufficientPrivilegeError, SQLSTATE 42501)",
+            "denied",
+        ),
+    ],
+    ids=["non_sql_error", "sql_error_with_sqlstate"],
+)
+def test_non_transient_error_fails_fast_without_leaking_message(
+    exc, expected_line, leaked_word, monkeypatch, capsys
+):
+    """
+    GIVEN a non-transient error or PostgresError during schema initialization
+    WHEN init_db.main() runs
+    THEN it fails after one attempt with exit code 1, logs the error class (and
+    SQLSTATE when available), and never leaks the exception message or DSN.
+    """
+    state = _install(monkeypatch, [exc])
 
     assert _run() == 1
 
     assert state["connects"] == 1
     assert state["sleeps"] == []
     err = capsys.readouterr().err
-    assert "ERROR: Schema init failed (ValueError)" in err
+    assert expected_line in err
     assert "hunter2" not in err
-    assert "bad value" not in err
-
-
-def test_sql_error_line_adds_sqlstate_never_the_message(monkeypatch, capsys):
-    _install(
-        monkeypatch,
-        [asyncpg.exceptions.InsufficientPrivilegeError(f"denied {SECRET_DSN}")],
-    )
-
-    assert _run() == 1
-
-    err = capsys.readouterr().err
-    assert (
-        "ERROR: Schema init failed (InsufficientPrivilegeError, SQLSTATE 42501)" in err
-    )
-    assert "hunter2" not in err
-    assert "denied" not in err
+    assert leaked_word not in err
 
 
 def test_exhausted_attempts_exit_one_with_error_line(monkeypatch, capsys):

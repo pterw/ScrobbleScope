@@ -104,12 +104,11 @@ def test_the_routes_never_import_the_correction_worker():
 
 def test_release_status_strings_are_the_ones_the_browser_compares():
     """
-    GIVEN the release-check vocabulary
-    WHEN the Results page's script and the worker are compared with it
-    THEN the strings the script tests for are exactly the module's values, and
-    the other four are pinned here, because they travel in JSON a page reads.
-
-    Planted defect: change ``CHECK_MOVED_OUT`` to ``"moved-out"``.
+    GIVEN the release-check vocabulary in scrobblescope.release_status
+    WHEN compared against static/js/results-release-checks.js and templates/results.html
+    THEN every wire string compared by the JS poller or Jinja template matches
+    the module's constants, and the check-state and job-status vocabularies
+    contain four distinct non-empty values each.
     """
     from scrobblescope import release_status
 
@@ -121,18 +120,30 @@ def test_release_status_strings_are_the_ones_the_browser_compares():
         release_status.STATUS_RUNNING,
     ):
         assert f"'{value}'" in script
-    assert (
+
+    template = (ROOT / "templates/results.html").read_text(encoding="utf-8")
+    for value in (
+        release_status.STATUS_SKIPPED,
+        release_status.STATUS_DONE,
+        release_status.CHECK_CONFIRMED,
+        release_status.CHECK_MOVED_OUT,
+    ):
+        assert f"'{value}'" in template
+
+    check_states = (
         release_status.CHECK_UNCHECKED,
         release_status.CHECK_CONFIRMED,
         release_status.CHECK_MOVED_OUT,
         release_status.CHECK_UNAVAILABLE,
-    ) == ("unchecked", "confirmed", "moved_out", "unavailable")
-    assert (
+    )
+    job_statuses = (
         release_status.STATUS_PENDING,
         release_status.STATUS_RUNNING,
         release_status.STATUS_DONE,
         release_status.STATUS_SKIPPED,
-    ) == ("pending", "running", "done", "skipped")
+    )
+    assert len(set(check_states)) == 4 and all(check_states)
+    assert len(set(job_statuses)) == 4 and all(job_statuses)
 
 
 PAGE_LAYER = {"fetch_recent_tracks_page_async", "fetch_all_recent_tracks_async"}

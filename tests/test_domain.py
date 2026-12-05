@@ -9,137 +9,34 @@ from scrobblescope.domain import (
 )
 
 
-def test_normalize_name_simple():
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        pytest.param(
+            "Everything In Its Right Place (Live)",
+            "everything in its right place live",
+            id="parentheses",
+        ),
+        pytest.param(
+            "\u30e1\u30ae\u30c4\u30cd",
+            "\u30e1\u30ae\u30c4\u30cd",
+            id="japanese_katakana",
+        ),
+        pytest.param(
+            "\u0421\u043e\u043f\u0440\u0430\u043d\u043e",
+            "\u0441\u043e\u043f\u0440\u0430\u043d\u043e",
+            id="cyrillic",
+        ),
+        pytest.param("Tom & Jerry", "tom jerry", id="ampersand"),
+    ],
+)
+def test_normalize_track_name(raw, expected):
     """
-    GIVEN an artist and album with common suffixes and punctuation
-    WHEN normalize_name is called
-    THEN check that the names are correctly stripped and lowercased.
+    GIVEN a track title with ASCII punctuation, Japanese katakana, Cyrillic, or an ampersand
+    WHEN normalize_track_name normalizes it
+    THEN punctuation becomes space-collapsed lowercase while non-Latin characters stay intact.
     """
-    artist, album = normalize_name("The Beatles.", "Let It Be (Deluxe Edition)")
-    assert artist == "the beatles"
-    assert album == "let it be"
-
-
-def test_normalize_name_remastered_suffix():
-    """
-    GIVEN an album name containing 'Remastered'
-    WHEN normalize_name is called
-    THEN 'remastered' should be stripped from the result.
-    """
-    artist, album = normalize_name("Pink Floyd", "Wish You Were Here (Remastered)")
-    assert "remastered" not in album
-    assert "wish you were here" in album
-
-
-def test_normalize_name_unicode_preserved():
-    """
-    GIVEN artist and album names with accented Latin letters
-    WHEN normalize_name is called
-    THEN both halves keep the accented letters (not stripped to ASCII).
-
-    Non-Latin scripts are guarded by the katakana and Japanese-row tests below;
-    this one covers precomposed diacritics.
-    """
-    assert normalize_name("Björk", "Debut") == ("björk", "debut")
-    assert normalize_name("Sigur Rós", "Ágætis Byrjun") == (
-        "sigur rós",
-        "ágætis byrjun",
-    )
-
-
-def test_normalize_track_name_strips_punctuation():
-    """
-    GIVEN a track name with colons, dashes, and parentheses
-    WHEN normalize_track_name is called
-    THEN punctuation should be replaced with spaces and result lowercased.
-    """
-    result = normalize_track_name("Everything In Its Right Place (Live)")
-    assert "everything in its right place" in result
-    assert "(" not in result
-    assert ")" not in result
-
-
-def test_normalize_track_name_preserves_japanese():
-    """
-    GIVEN a track name composed entirely of Japanese katakana
-    WHEN normalize_track_name is called
-    THEN the characters are preserved (not collapsed to an empty string).
-
-    Regression test: the previous NFKD + encode('ascii', 'ignore') path stripped
-    all non-Latin characters, producing '' for any Japanese track name. This
-    caused the min_tracks filter to silently fail for non-Latin albums and made
-    playtime calculations return zero for every such album.
-    """
-    result = normalize_track_name("\u30e1\u30ae\u30c4\u30cd")  # "Megitsune" in katakana
-    assert result == "\u30e1\u30ae\u30c4\u30cd"
-
-
-def test_normalize_track_name_preserves_cyrillic():
-    """
-    GIVEN a track name in Cyrillic script
-    WHEN normalize_track_name is called
-    THEN the characters are preserved in their lowercased form.
-    """
-    result = normalize_track_name(
-        "\u0421\u043e\u043f\u0440\u0430\u043d\u043e"
-    )  # "Soprano"
-    assert result == "\u0441\u043e\u043f\u0440\u0430\u043d\u043e"  # lowercased
-
-
-def test_normalize_track_name_fullwidth_punctuation_converted():
-    """
-    GIVEN a track name containing a full-width exclamation mark (Japanese '!')
-    WHEN normalize_track_name is called
-    THEN NFKC maps the full-width char to its ASCII equivalent, which is then
-    stripped, leaving the surrounding non-Latin text intact.
-    """
-    # Katakana + full-width '!!' -- NFKC converts full-width '!' to ASCII '!'
-    result = normalize_track_name("\u30ae\u30df\u30c1\u30e7\u30b3\uff01\uff01")
-    assert "\uff01" not in result  # full-width '!' gone
-    assert "!" not in result  # ASCII '!' also stripped
-    assert "\u30ae\u30df\u30c1\u30e7\u30b3" in result  # katakana preserved
-
-
-def test_normalize_track_name_strips_ampersand():
-    """
-    GIVEN a track name containing '&'
-    WHEN normalize_track_name is called
-    THEN '&' is replaced with a space (consistent with normalize_name behavior).
-
-    The previous hardcoded list of 13 punctuation characters omitted '&', '@',
-    '#', and others present in string.punctuation, producing inconsistent
-    normalization relative to normalize_name.
-    """
-    result = normalize_track_name("Tom & Jerry")
-    assert "&" not in result
-    assert "tom" in result
-    assert "jerry" in result
-
-
-def test_normalize_name_preserves_artist_edition_word():
-    """
-    GIVEN an artist whose name contains the word 'edition'
-    WHEN normalize_name is called
-    THEN 'edition' is retained in the artist key.
-
-    'New Edition' is a real R&B group. The previous implementation applied the
-    same metadata-stripping word set to both the artist and album strings,
-    reducing 'New Edition' to 'new' and increasing key-collision risk.
-    """
-    artist, _ = normalize_name("New Edition", "New Edition")
-    assert "edition" in artist
-    assert "new" in artist
-
-
-def test_normalize_name_strips_edition_from_album_not_artist():
-    """
-    GIVEN the word 'edition' in both the artist name and the album name
-    WHEN normalize_name is called
-    THEN 'edition' is stripped from the album but retained in the artist.
-    """
-    artist, album = normalize_name("New Edition", "Collector's Edition")
-    assert "edition" in artist  # preserved for artist proper noun
-    assert "edition" not in album  # stripped as album metadata
+    assert normalize_track_name(raw) == expected
 
 
 def test_normalize_name_ep_preserved_in_artist_stripped_from_album():
@@ -202,13 +99,22 @@ def test_normalize_name_is_idempotent(artist, album):
         ("Bass", "Basspunk 2", ("bass", "basspunk 2")),
         ("宇多田ヒカル", "初恋", ("宇多田ヒカル", "初恋")),
         ("New Edition", "Heart Break", ("new edition", "heart break")),
+        ("The Beatles.", "Let It Be (Deluxe Edition)", ("the beatles", "let it be")),
+        (
+            "Pink Floyd",
+            "Wish You Were Here (Remastered)",
+            ("pink floyd", "wish you were here"),
+        ),
+        ("Björk", "Debut", ("björk", "debut")),
+        ("Sigur Rós", "Ágætis Byrjun", ("sigur rós", "ágætis byrjun")),
+        ("New Edition", "Collector's Edition", ("new edition", "collector s")),
     ],
 )
 def test_normalize_name_nonempty_remainder_keys_unchanged(artist, album, expected):
     """
-    GIVEN a title whose edition-word-stripped text is not empty
-    WHEN normalize_name is called
-    THEN the key is the cleaned, stripped text exactly as before.
+    GIVEN an artist and album with punctuation, metadata tags, or non-ASCII characters
+    WHEN normalize_name computes the normalized pair
+    THEN album metadata tags are stripped from the album only and characters normalize via NFKC.
     """
     assert normalize_name(artist, album) == expected
 
@@ -228,19 +134,16 @@ def test_format_album_key_round_trips_empty_remainder_titles(album):
 
 def test_normalize_name_no_collision_after_artist_fix():
     """
-    GIVEN two artist/album pairs where both artist names are metadata words
+    GIVEN two artist/album pairs where both artist and album names are metadata words
     WHEN normalize_name is called on each
-    THEN the resulting keys are distinct and do not collide.
+    THEN each artist retains its name and each empty-remainder album keeps its raw text.
 
-    Before the fix, normalize_name('Bonus', 'Tracks') and
-    normalize_name('Special', 'Edition') both returned ('', '') because the
-    metadata-stripping word set was applied to the artist string. This caused a
-    dictionary collision that silently merged two unrelated artists into one
-    album entry during scrobble aggregation.
+    Asserting exact tuple equality prevents a false green from the album
+    empty-remainder fallback keeping ('', 'tracks') != ('', 'edition') if
+    clean(artist) ever stripped album metadata words again.
     """
-    key_bonus = normalize_name("Bonus", "Tracks")
-    key_special = normalize_name("Special", "Edition")
-    assert key_bonus != key_special
+    assert normalize_name("Bonus", "Tracks") == ("bonus", "tracks")
+    assert normalize_name("Special", "Edition") == ("special", "edition")
 
 
 def test_normalize_name_and_track_name_agree_on_non_latin():

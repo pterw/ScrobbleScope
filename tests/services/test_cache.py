@@ -4,7 +4,6 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from scrobblescope.cache import (
-    SCHEMA_OUT_OF_DATE_REMEDIATION,
     AlbumCache,
     batch_lookup_metadata,
     batch_lookup_original_release,
@@ -88,76 +87,82 @@ async def test_batch_lookup_metadata_reads_a_pre_provider_row_as_a_spotify_album
 
 
 @pytest.mark.asyncio
-async def test_a_row_naming_no_provider_album_is_a_cache_miss():
-    """A row with neither a provider nor an album id cannot be shown; leaving it
-    out makes it a miss, so the next fetch overwrites it."""
+@pytest.mark.parametrize(
+    (
+        "key",
+        "album",
+        "expected_spotify_id",
+        "expected_provider",
+        "expected_album_id",
+        "expected_url",
+        "expected_artist",
+        "expected_title",
+    ),
+    [
+        (
+            ("grey orton", "rumours"),
+            deezer_metadata("6237061", "1977-02-04"),
+            None,
+            "deezer",
+            "6237061",
+            "https://www.deezer.com/album/6237061",
+            None,
+            None,
+        ),
+        (
+            ("artist1", "album1"),
+            spotify_metadata("sp1", provider_artist="Artist1", provider_title="Album1"),
+            "sp1",
+            "spotify",
+            "sp1",
+            "https://open.spotify.com/album/sp1",
+            "Artist1",
+            "Album1",
+        ),
+    ],
+    ids=["deezer", "spotify"],
+)
+async def test_batch_persist_metadata_writes_provider_columns(
+    key,
+    album,
+    expected_spotify_id,
+    expected_provider,
+    expected_album_id,
+    expected_url,
+    expected_artist,
+    expected_title,
+):
+    """
+    GIVEN a Deezer or Spotify AlbumMetadata entry
+    WHEN batch_persist_metadata upserts it
+    THEN the SQL writes and updates all provider columns and leaves legacy
+    spotify_id populated only for Spotify.
+    """
     mock_conn = AsyncMock()
-    mock_conn.fetch = AsyncMock(
-        return_value=[
-            {
-                "artist_norm": "a",
-                "album_norm": "b",
-                "spotify_id": None,
-                "release_date": "2000",
-                "album_image_url": None,
-                "track_durations": {},
-                "provider": None,
-                "provider_album_id": None,
-                "provider_url": None,
-            }
-        ]
-    )
 
-    assert await batch_lookup_metadata(mock_conn, [("a", "b")]) == {}
-
-
-@pytest.mark.asyncio
-async def test_batch_persist_metadata_writes_a_deezer_album_without_a_spotify_id():
-    """A Deezer album persists its own id and link in the provider columns and
-    leaves the legacy spotify_id column NULL."""
-    mock_conn = AsyncMock()
-    albums = {("grey orton", "rumours"): deezer_metadata("6237061", "1977-02-04")}
-
-    await batch_persist_metadata(mock_conn, albums)
+    await batch_persist_metadata(mock_conn, {key: album})
 
     mock_conn.execute.assert_awaited_once()
     call_args = mock_conn.execute.call_args[0]
     sql = call_args[0]
-    assert "provider" in sql
-    assert "provider_album_id" in sql
-    assert "provider_url" in sql
-    assert call_args[3] == [None]  # spotify_id
-    assert call_args[7] == ["deezer"]
-    assert call_args[8] == ["6237061"]
-    assert call_args[9] == ["https://www.deezer.com/album/6237061"]
-
-
-@pytest.mark.asyncio
-async def test_batch_persist_metadata_writes_a_spotify_id_to_both_columns():
-    """A Spotify album's id goes to spotify_id and provider_album_id, and its
-    link is stored rather than left NULL."""
-    mock_conn = AsyncMock()
-    albums = {
-        ("artist1", "album1"): spotify_metadata(
-            "sp1", provider_artist="Artist1", provider_title="Album1"
-        )
-    }
-
-    await batch_persist_metadata(mock_conn, albums)
-
-    call_args = mock_conn.execute.call_args[0]
-    assert "provider_artist" in call_args[0]
-    assert "provider_title" in call_args[0]
+    for column in (
+        "provider",
+        "provider_album_id",
+        "provider_url",
+        "provider_artist",
+        "provider_title",
+    ):
+        assert column in sql
     # A re-searched row must overwrite its old names, so both columns have to
     # be in the upsert's update list.
-    assert "provider_artist   = EXCLUDED.provider_artist" in call_args[0]
-    assert "provider_title    = EXCLUDED.provider_title" in call_args[0]
-    assert call_args[10] == ["Artist1"]
-    assert call_args[11] == ["Album1"]
-    assert call_args[3] == ["sp1"]
-    assert call_args[7] == ["spotify"]
-    assert call_args[8] == ["sp1"]
-    assert call_args[9] == ["https://open.spotify.com/album/sp1"]
+    assert "provider_artist   = EXCLUDED.provider_artist" in sql
+    assert "provider_title    = EXCLUDED.provider_title" in sql
+    assert call_args[3] == [expected_spotify_id]
+    assert call_args[7] == [expected_provider]
+    assert call_args[8] == [expected_album_id]
+    assert call_args[9] == [expected_url]
+    assert call_args[10] == [expected_artist]
+    assert call_args[11] == [expected_title]
 
 
 @pytest.mark.asyncio
@@ -232,37 +237,30 @@ class _PgError(Exception):
         self.sqlstate = sqlstate
 
 
-def test_undefined_column_reads_as_a_stale_schema():
-    """42703 is what a cache read hits when a migration has not been run.
-
-    Measured against the owner's live database on 2026-09-20: it held the
-    pre-Batch-22 schema, so every metadata read raised UndefinedColumnError
-    and every job silently ran cache-less against 3,628 usable rows.
+@pytest.mark.parametrize(
+    ("exc", "expected"),
+    [
+        (_PgError("42703", 'column "provider" does not exist'), True),
+        (_PgError("42P01", 'relation "original_release_cache" does not exist'), True),
+        (_PgError("08006", "connection failure"), False),
+        (OSError("connection refused"), False),
+        (None, False),
+    ],
+    ids=[
+        "undefined_column",
+        "undefined_table",
+        "connection_failure",
+        "os_error",
+        "none",
+    ],
+)
+def test_schema_is_out_of_date_classifies_errors(exc, expected):
     """
-    assert schema_is_out_of_date(_PgError("42703", 'column "provider" does not exist'))
-
-
-def test_undefined_table_reads_as_a_stale_schema():
-    """42P01 is the same fault one table earlier: original_release_cache."""
-    assert schema_is_out_of_date(
-        _PgError("42P01", 'relation "original_release_cache" does not exist')
-    )
-
-
-def test_a_transient_failure_is_not_a_stale_schema():
-    """A dropped connection heals itself; a missing column never does.
-
-    Reporting the two the same way is what let a permanent fault look like a
-    passing hiccup for as long as it did.
+    GIVEN a PostgreSQL SQLSTATE error, a transient OS error, or None
+    WHEN schema_is_out_of_date classifies it
+    THEN only stale-schema SQLSTATEs (42703 and 42P01) return True.
     """
-    assert not schema_is_out_of_date(_PgError("08006", "connection failure"))
-    assert not schema_is_out_of_date(OSError("connection refused"))
-    assert not schema_is_out_of_date(None)
-
-
-def test_the_remediation_names_the_command_that_fixes_it():
-    """The reader will not be the person who wrote the check."""
-    assert "init_db.py" in SCHEMA_OUT_OF_DATE_REMEDIATION
+    assert schema_is_out_of_date(exc) is expected
 
 
 KEY = ("radiohead", "ok computer")

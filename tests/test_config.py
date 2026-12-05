@@ -13,28 +13,25 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 NAME = "LASTFM_PRECHECK_TIMEOUT_SECONDS"
 
 
-def test_positive_seconds_uses_the_default_when_unset(monkeypatch):
-    """An unset variable takes the default."""
-    monkeypatch.delenv(NAME, raising=False)
-    assert config._positive_seconds(NAME, "5") == 5.0
-
-
-def test_positive_seconds_uses_the_default_the_caller_passes(monkeypatch):
-    """The default is the caller's argument, not a constant inside the function."""
-    monkeypatch.delenv(NAME, raising=False)
-    assert config._positive_seconds(NAME, "7") == 7.0
-
-
-def test_positive_seconds_treats_a_blank_value_as_unset(monkeypatch):
-    """`NAME=` in a .env file means "not set", as for MUSICBRAINZ_CONTACT."""
-    monkeypatch.setenv(NAME, "  ")
-    assert config._positive_seconds(NAME, "5") == 5.0
-
-
-def test_positive_seconds_reads_a_fractional_override(monkeypatch):
-    """An override is read as a float, so sub-second budgets work."""
-    monkeypatch.setenv(NAME, "2.5")
-    assert config._positive_seconds(NAME, "5") == 2.5
+@pytest.mark.parametrize(
+    ("env_val", "default", "expected"),
+    [
+        pytest.param(None, "7", 7.0, id="unset_uses_caller_default"),
+        pytest.param("  ", "5", 5.0, id="blank_treated_as_unset"),
+        pytest.param("2.5", "5", 2.5, id="fractional_override"),
+    ],
+)
+def test_positive_seconds_reads_valid_values(monkeypatch, env_val, default, expected):
+    """
+    GIVEN an unset, blank, or fractional positive environment value
+    WHEN _positive_seconds reads NAME with a caller-supplied default
+    THEN unset and blank return the caller's default and a valid override parses as float.
+    """
+    if env_val is None:
+        monkeypatch.delenv(NAME, raising=False)
+    else:
+        monkeypatch.setenv(NAME, env_val)
+    assert config._positive_seconds(NAME, default) == expected
 
 
 @pytest.mark.parametrize("raw", ["0", "-1", "nan", "inf", "-inf", "five"])

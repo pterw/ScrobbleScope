@@ -117,17 +117,25 @@ def _messages(caplog, level=None, contains=None):
 # --- Pure functions: the host map and the Last.fm method exception ---------
 
 
-def test_provider_for_host_names_all_four_providers():
-    assert provider_for_host("ws.audioscrobbler.com") == "Last.fm"
-    assert provider_for_host("api.spotify.com") == "Spotify"
-    assert provider_for_host("accounts.spotify.com") == "Spotify"
-    assert provider_for_host("api.deezer.com") == "Deezer"
-    assert provider_for_host("musicbrainz.org") == "MusicBrainz"
-
-
-def test_provider_for_host_names_an_unknown_host_by_its_hostname():
-    assert provider_for_host("127.0.0.1") == "127.0.0.1"
-    assert provider_for_host("example.com") == "example.com"
+@pytest.mark.parametrize(
+    ("host", "expected"),
+    [
+        ("ws.audioscrobbler.com", "Last.fm"),
+        ("api.spotify.com", "Spotify"),
+        ("accounts.spotify.com", "Spotify"),
+        ("api.deezer.com", "Deezer"),
+        ("musicbrainz.org", "MusicBrainz"),
+        ("127.0.0.1", "127.0.0.1"),
+        ("example.com", "example.com"),
+    ],
+)
+def test_provider_for_host(host, expected):
+    """
+    GIVEN a known provider hostname or an unknown host string
+    WHEN provider_for_host maps it
+    THEN known hosts return their provider label and unknown hosts return unchanged.
+    """
+    assert provider_for_host(host) == expected
 
 
 def test_call_line_carries_the_lastfm_method_but_never_the_rest_of_the_query():
@@ -144,23 +152,46 @@ def test_call_line_carries_the_lastfm_method_but_never_the_rest_of_the_query():
 
 
 def test_call_line_for_a_non_lastfm_provider_never_carries_a_method_value():
-    url = URL("https://api.spotify.com/v1/search").with_query(q="Radiohead OK Computer")
+    """
+    GIVEN a non-Last.fm request URL carrying both a search query and a method parameter
+    WHEN _call_outcome_line formats the call line
+    THEN the path is logged while neither the query value nor any method= token appears.
+    """
+    url = URL("https://api.spotify.com/v1/search").with_query(
+        q="Radiohead OK Computer", method="user.getrecenttracks"
+    )
     line = _call_outcome_line("Spotify", "GET", url, "200", 5.0)
 
+    assert "/v1/search" in line
     assert "Radiohead" not in line
     assert "method=" not in line
+    assert "user.getrecenttracks" not in line
 
 
-def test_lastfm_method_is_none_off_the_lastfm_host():
-    url = URL("https://api.spotify.com/v1/search").with_query(
-        method="user.getrecenttracks"
-    )
-    assert _lastfm_method("Spotify", url) is None
-
-
-def test_lastfm_method_is_none_when_the_call_carries_no_method():
-    url = URL("https://ws.audioscrobbler.com/2.0/").with_query(api_key="k")
-    assert _lastfm_method("Last.fm", url) is None
+@pytest.mark.parametrize(
+    ("provider", "url"),
+    [
+        pytest.param(
+            "Spotify",
+            URL("https://api.spotify.com/v1/search").with_query(
+                method="user.getrecenttracks"
+            ),
+            id="non_lastfm_host_with_method",
+        ),
+        pytest.param(
+            "Last.fm",
+            URL("https://ws.audioscrobbler.com/2.0/").with_query(api_key="k"),
+            id="lastfm_host_without_method",
+        ),
+    ],
+)
+def test_lastfm_method_returns_none(provider, url):
+    """
+    GIVEN a non-Last.fm provider with a method parameter or a Last.fm URL without one
+    WHEN _lastfm_method inspects the URL
+    THEN it returns None.
+    """
+    assert _lastfm_method(provider, url) is None
 
 
 # --- End-to-end: create_optimized_session's real trace hook ----------------
@@ -246,9 +277,10 @@ async def test_a_connection_error_logs_at_warning_and_still_reaches_the_caller(c
 
 @pytest.mark.asyncio
 async def test_never_logs_the_query_string_end_to_end(caplog):
-    """Integration-level companion to the pure-function query-exclusion
-    tests above: proves the real trace hook, not just the line-builder, never
-    lets a query value through.
+    """
+    GIVEN a real request with sensitive query parameters sent via create_optimized_session
+    WHEN the trace hook logs the call at DEBUG and the session summary at INFO
+    THEN trace output is emitted for the path while neither api_key nor artist leaks.
     """
     with caplog.at_level(logging.DEBUG):
         async with _running_server() as server, create_optimized_session() as session:
@@ -258,6 +290,8 @@ async def test_never_logs_the_query_string_end_to_end(caplog):
             ) as resp:
                 await resp.read()
 
+    assert len(_messages(caplog, logging.DEBUG, "/ok")) == 1
+    assert len(_messages(caplog, logging.INFO, "127.0.0.1:")) == 1
     all_text = "\n".join(_messages(caplog))
     assert "SECRET-KEY" not in all_text
     assert "Radiohead" not in all_text
@@ -304,63 +338,44 @@ async def test_a_session_that_made_no_calls_logs_no_summary(caplog):
 # ``time.monotonic()`` readings through to the same arithmetic.
 
 
-def test_span_is_not_the_sum_of_per_call_durations(caplog):
-    """The owner's misreading: MusicBrainz is throttled a second apart by
-    the global throttle in scrobblescope/utils.py, so its summary must not
-    read as though the provider itself ran faster than that."""
-    session = SimpleNamespace()
-    with caplog.at_level(logging.DEBUG):
-        _record(session, "X", "200", 0.0, 0.1)
-        _record(session, "X", "200", 10.0, 10.2)
-        _emit_summaries(session)
-
-    summary_lines = _messages(caplog, logging.INFO, "X:")
-    assert summary_lines == ["X: 2 calls over 10.2s (0.3s in calls) -- 2x200"]
-
-
-def test_overlapping_calls_make_time_in_calls_exceed_the_span(caplog):
-    """Concurrent calls (the Spotify search phase) can spend more total time
-    in calls than the span they occupy; that is correct, not a bug."""
-    session = SimpleNamespace()
-    with caplog.at_level(logging.DEBUG):
-        _record(session, "X", "200", 0.0, 1.0)
-        _record(session, "X", "200", 0.0, 1.0)
-        _emit_summaries(session)
-
-    summary_lines = _messages(caplog, logging.INFO, "X:")
-    assert summary_lines == ["X: 2 calls over 1.0s (2.0s in calls) -- 2x200"]
-
-
-def test_an_exception_ending_after_the_last_success_extends_the_span(caplog):
-    session = SimpleNamespace()
-    with caplog.at_level(logging.DEBUG):
-        _record(session, "X", "200", 0.0, 0.1)
-        _record(session, "X", "RuntimeError", 0.2, 0.4)
-        _emit_summaries(session)
-
-    summary_lines = _messages(caplog, logging.INFO, "X:")
-    assert summary_lines == [
-        "X: 2 calls over 0.4s (0.3s in calls) -- 1x200, 1xRuntimeError"
-    ]
-
-
-def test_span_runs_from_the_earliest_start_when_the_later_call_is_recorded_first(
-    caplog,
-):
-    """A call that starts earlier but is folded in second still opens the span.
-
-    The clock starts far from zero and the later-starting call is recorded
-    first, so a span read as ``end`` alone (106.0s) and one that never moves
-    its start (1.0s) both differ from the true 6.0s (F-B23-31, S1-8).
+@pytest.mark.parametrize(
+    ("calls", "expected"),
+    [
+        pytest.param(
+            [("200", 0.0, 0.1), ("200", 10.0, 10.2)],
+            "X: 2 calls over 10.2s (0.3s in calls) -- 2x200",
+            id="gapped_sequential",
+        ),
+        pytest.param(
+            [("200", 0.0, 1.0), ("200", 0.0, 1.0)],
+            "X: 2 calls over 1.0s (2.0s in calls) -- 2x200",
+            id="overlapping_concurrent",
+        ),
+        pytest.param(
+            [("200", 0.0, 0.1), ("RuntimeError", 0.2, 0.4)],
+            "X: 2 calls over 0.4s (0.3s in calls) -- 1x200, 1xRuntimeError",
+            id="exception_extends_span",
+        ),
+        pytest.param(
+            [("200", 105.0, 106.0), ("200", 100.0, 101.0)],
+            "X: 2 calls over 6.0s (2.0s in calls) -- 2x200",
+            id="out_of_order_earliest_start",
+        ),
+    ],
+)
+def test_summary_span_and_in_calls_arithmetic(caplog, calls, expected):
+    """
+    GIVEN recorded calls with gaps, overlap, trailing exceptions, or out-of-order starts
+    WHEN _emit_summaries formats the session summary
+    THEN span equals earliest-start to latest-end while in-calls sums call durations.
     """
     session = SimpleNamespace()
     with caplog.at_level(logging.DEBUG):
-        _record(session, "X", "200", 105.0, 106.0)
-        _record(session, "X", "200", 100.0, 101.0)
+        for outcome, start, end in calls:
+            _record(session, "X", outcome, start, end)
         _emit_summaries(session)
 
-    summary_lines = _messages(caplog, logging.INFO, "X:")
-    assert summary_lines == ["X: 2 calls over 6.0s (2.0s in calls) -- 2x200"]
+    assert _messages(caplog, logging.INFO, "X:") == [expected]
 
 
 @pytest.mark.asyncio
@@ -420,15 +435,44 @@ def _record_for(msg, exc_info=None):
     return logging.LogRecord("t", logging.ERROR, __file__, 1, msg, None, exc_info)
 
 
-def test_redacting_formatter_redacts_a_query_string_key():
-    url = (
-        "https://ws.audioscrobbler.com/2.0/"
-        "?method=user.getinfo&user=x&api_key=SECRET-KEY-1&format=json"
-    )
-    out = RedactingFormatter(_FMT).format(_record_for(f"url='{url}'"))
+@pytest.mark.parametrize(
+    ("message", "expected", "forbidden"),
+    [
+        pytest.param(
+            "url='https://ws.audioscrobbler.com/2.0/"
+            "?method=user.getinfo&user=x&api_key=SECRET-KEY-1&format=json'",
+            "ERROR url='https://ws.audioscrobbler.com/2.0/"
+            "?method=user.getinfo&user=x&api_key=[redacted]&format=json'",
+            "SECRET-KEY-1",
+            id="query_string_key",
+        ),
+        pytest.param(
+            "Cache hit for https://ws.audioscrobbler.com/2.0/"
+            "_api_key:SECRET-KEY-3_format:json_method:user.getinfo",
+            "ERROR Cache hit for https://ws.audioscrobbler.com/2.0/"
+            "_api_key:[redacted]_format:json_method:user.getinfo",
+            "SECRET-KEY-3",
+            id="cache_key_spelling",
+        ),
+        pytest.param(
+            "Cache hit for user_x",
+            "ERROR Cache hit for user_x",
+            None,
+            id="no_key_unchanged",
+        ),
+    ],
+)
+def test_redacting_formatter_formats_messages(message, expected, forbidden):
+    """
+    GIVEN a log message with a query-string key, a cache-key spelling, or no key
+    WHEN RedactingFormatter formats the record
+    THEN any api_key value is replaced with [redacted] and benign text stays unchanged.
+    """
+    out = RedactingFormatter(_FMT).format(_record_for(message))
 
-    assert "api_key=[redacted]&format=json" in out
-    assert "SECRET-KEY-1" not in out
+    assert out == expected
+    if forbidden is not None:
+        assert forbidden not in out
 
 
 def test_redacting_formatter_redacts_a_key_inside_a_traceback():
@@ -447,26 +491,12 @@ def test_redacting_formatter_redacts_a_key_inside_a_traceback():
     assert "SECRET-KEY-2" not in out
 
 
-def test_redacting_formatter_redacts_a_cache_key_spelling():
-    msg = (
-        "Cache hit for https://ws.audioscrobbler.com/2.0/"
-        "_api_key:SECRET-KEY-3_format:json_method:user.getinfo"
-    )
-    out = RedactingFormatter(_FMT).format(_record_for(msg))
-
-    assert "api_key:[redacted]_format:json" in out
-    assert "SECRET-KEY-3" not in out
-
-
-def test_redacting_formatter_leaves_a_line_without_a_key_unchanged():
-    out = RedactingFormatter(_FMT).format(_record_for("Cache hit for user_x"))
-
-    assert out == "ERROR Cache hit for user_x"
-
-
 def test_run_async_in_thread_error_log_never_carries_the_api_key():
-    from yarl import URL
-
+    """
+    GIVEN a coroutine failing with ClientResponseError whose URL embeds an api_key
+    WHEN run_async_in_thread logs ERROR and DEBUG traceback through RedactingFormatter
+    THEN ERROR names the class, DEBUG emits the traceback, and api_key is redacted.
+    """
     url = URL(
         "https://ws.audioscrobbler.com/2.0/?method=user.getinfo&api_key=SECRET-KEY-4"
     )
@@ -479,15 +509,20 @@ def test_run_async_in_thread_error_log_never_carries_the_api_key():
     handler = logging.StreamHandler(stream)
     handler.setFormatter(RedactingFormatter(_FMT))
     root = logging.getLogger()
+    prev_level = root.level
+    root.setLevel(logging.DEBUG)
     root.addHandler(handler)
     try:
         with pytest.raises(ClientResponseError):
             run_async_in_thread(_raises)
     finally:
         root.removeHandler(handler)
+        root.setLevel(prev_level)
 
     text = stream.getvalue()
     assert "Error in async thread: ClientResponseError" in text
+    assert "Traceback" in text
+    assert "api_key=[redacted]" in text
     assert "SECRET-KEY-4" not in text
 
 

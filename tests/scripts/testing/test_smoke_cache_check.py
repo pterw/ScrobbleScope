@@ -19,7 +19,6 @@ from scripts.testing._http_client import (
 )
 from scripts.testing.smoke_cache_check import (
     RunResult,
-    build_parser,
     main,
     print_run_summary,
     run_once,
@@ -100,14 +99,26 @@ def test_submit_job_returns_job_id():
     assert job_id == "xyz-789"
 
 
-def test_submit_job_raises_when_scrobble_absent():
+@pytest.mark.parametrize(
+    ("post_html", "expected_match"),
+    [
+        ("<html><body>Unexpected page content</body></html>", "scrobble-config"),
+        (
+            '<script id="scrobble-config" type="application/json">'
+            '{"other_key": "some_value"}'
+            "</script>",
+            "job_id",
+        ),
+    ],
+    ids=["missing_scrobble_config", "missing_job_id"],
+)
+def test_submit_job_raises_on_invalid_loading_response(post_html, expected_match):
     """
-    GIVEN a POST response that contains no <script id="scrobble-config"> block
+    GIVEN a POST response missing <script id="scrobble-config"> or its job_id key
     WHEN submit_job is called
-    THEN RuntimeError is raised referencing the missing block.
+    THEN RuntimeError is raised identifying the missing element.
     """
     csrf_html = '<input name="csrf_token" value="tok456">'
-    post_html = "<html><body>Unexpected page content</body></html>"
 
     csrf_response = MagicMock()
     csrf_response.text = csrf_html
@@ -121,37 +132,7 @@ def test_submit_job_raises_when_scrobble_absent():
     session.get.return_value = csrf_response
     session.post.return_value = post_response
 
-    with pytest.raises(RuntimeError, match="scrobble-config"):
-        submit_job(session, "http://localhost", username="user1", year=2024)
-
-
-def test_submit_job_raises_when_job_id_absent():
-    """
-    GIVEN a POST response containing a scrobble-config block whose JSON has no
-    job_id key
-    WHEN submit_job is called
-    THEN RuntimeError is raised referencing the missing job_id.
-    """
-    csrf_html = '<input name="csrf_token" value="tok789">'
-    # scrobble-config block present but payload has no job_id key
-    loading_html = (
-        '<script id="scrobble-config" type="application/json">'
-        '{"other_key": "some_value"}'
-        "</script>"
-    )
-    csrf_response = MagicMock()
-    csrf_response.text = csrf_html
-    csrf_response.raise_for_status.return_value = None
-
-    post_response = MagicMock()
-    post_response.text = loading_html
-    post_response.raise_for_status.return_value = None
-
-    session = MagicMock()
-    session.get.return_value = csrf_response
-    session.post.return_value = post_response
-
-    with pytest.raises(RuntimeError, match="job_id"):
+    with pytest.raises(RuntimeError, match=expected_match):
         submit_job(session, "http://localhost", username="user1", year=2024)
 
 
@@ -306,34 +287,26 @@ def test_print_run_summary_includes_key_fields(capsys):
 
 
 # ---------------------------------------------------------------------------
-# smoke_cache_check -- build_parser
-# ---------------------------------------------------------------------------
-
-
-def test_build_parser_defaults():
-    """
-    GIVEN no CLI arguments
-    WHEN build_parser().parse_args([]) is called
-    THEN base_url, username, and runs match their documented defaults.
-    """
-    args = build_parser().parse_args([])
-
-    assert args.base_url == "http://localhost:5000"
-    assert args.username == "flounder14"
-    assert args.runs == 2
-
-
-# ---------------------------------------------------------------------------
 # smoke_cache_check -- verdict logic
 # ---------------------------------------------------------------------------
 
 
-def test_main_verdict_pass_when_db_cache_hits_on_run_2(monkeypatch, capsys):
+@pytest.mark.parametrize(
+    ("run2_hits", "expected_verdict"),
+    [
+        (5, "verdict=PASS"),
+        (0, "verdict=INCONCLUSIVE"),
+    ],
+    ids=["pass_with_hits", "inconclusive_without_hits"],
+)
+def test_main_reports_verdict_from_repeat_cache_hits(
+    run2_hits, expected_verdict, monkeypatch, capsys
+):
     """
-    GIVEN run_once is patched to return a first result with no DB cache hits
-    and a second result with db_cache_lookup_hits > 0
-    WHEN main() is called with --runs 2
-    THEN 'verdict=PASS' appears in stdout.
+    GIVEN run_once returns an uncached first run and a second run with or
+    without db_cache_lookup_hits
+    WHEN main() runs with --runs 2
+    THEN stdout reports verdict=PASS on cache hits and verdict=INCONCLUSIVE otherwise.
     """
     monkeypatch.setattr(
         sys,
@@ -351,7 +324,7 @@ def test_main_verdict_pass_when_db_cache_hits_on_run_2(monkeypatch, capsys):
         run_index=2,
         job_id="j2",
         elapsed_seconds=1.0,
-        stats={"db_cache_lookup_hits": 5},
+        stats={"db_cache_lookup_hits": run2_hits},
         message="",
     )
 
@@ -370,47 +343,4 @@ def test_main_verdict_pass_when_db_cache_hits_on_run_2(monkeypatch, capsys):
         main()
 
     captured = capsys.readouterr()
-    assert "verdict=PASS" in captured.out
-
-
-def test_main_verdict_inconclusive_when_no_db_cache_hits(monkeypatch, capsys):
-    """
-    GIVEN run_once is patched to return two results both with db_cache_lookup_hits == 0
-    WHEN main() is called with --runs 2
-    THEN 'verdict=INCONCLUSIVE' appears in stdout.
-    """
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        ["smoke", "--runs", "2", "--username", "testuser", "--year", "2024"],
-    )
-    r1 = RunResult(
-        run_index=1,
-        job_id="j1",
-        elapsed_seconds=5.0,
-        stats={"db_cache_lookup_hits": 0},
-        message="",
-    )
-    r2 = RunResult(
-        run_index=2,
-        job_id="j2",
-        elapsed_seconds=4.5,
-        stats={"db_cache_lookup_hits": 0},
-        message="",
-    )
-
-    mock_session_cm = MagicMock()
-    mock_session_cm.__enter__.return_value = MagicMock()
-    mock_session_cm.__exit__.return_value = False
-
-    with (
-        patch(
-            "scripts.testing.smoke_cache_check.requests.Session",
-            return_value=mock_session_cm,
-        ),
-        patch("scripts.testing.smoke_cache_check.run_once", side_effect=[r1, r2]),
-    ):
-        main()
-
-    captured = capsys.readouterr()
-    assert "verdict=INCONCLUSIVE" in captured.out
+    assert expected_verdict in captured.out

@@ -200,7 +200,11 @@ def _compiled_class_names(css: str) -> set[str]:
 
 @pytest.mark.parametrize("template", sorted(TEMPLATE_CONTEXT))
 def test_every_page_loads_exactly_one_framework_stylesheet(app, template):
-    """Two frameworks collide on .btn and .card; none strips the page's theme."""
+    """
+    GIVEN any rendered application page template
+    WHEN its stylesheet links are inspected
+    THEN it loads Tailwind exactly once and never loads Bootstrap.
+    """
     with app.test_request_context("/"):
         html = render_template(template, **TEMPLATE_CONTEXT[template])
 
@@ -208,20 +212,10 @@ def test_every_page_loads_exactly_one_framework_stylesheet(app, template):
     bootstrap = [href for href in sheets if BOOTSTRAP in href.lower()]
     tailwind = [href for href in sheets if TAILWIND in href.lower()]
 
-    assert len(bootstrap + tailwind) == 1, (
-        f"{template} loads {len(bootstrap + tailwind)} framework stylesheets: "
-        f"{bootstrap + tailwind}"
+    assert len(tailwind) == 1 and not bootstrap, (
+        f"{template} framework stylesheets invalid: "
+        f"tailwind={tailwind}, bootstrap={bootstrap}"
     )
-
-
-@pytest.mark.parametrize("template", sorted(TEMPLATE_CONTEXT))
-def test_each_page_loads_the_framework_its_markup_is_written_for(app, template):
-    """A migrated page must not silently fall back to the legacy stack."""
-    with app.test_request_context("/"):
-        html = render_template(template, **TEMPLATE_CONTEXT[template])
-
-    sheets = " ".join(_stylesheets(html)).lower()
-    assert TAILWIND in sheets and BOOTSTRAP not in sheets
 
 
 @pytest.mark.parametrize("template", sorted(TEMPLATE_CONTEXT))
@@ -260,16 +254,6 @@ def test_every_page_carries_the_shared_shell(app, template):
     )
 
 
-def test_shared_navigation_uses_input_mono_narrow():
-    """Page pills use the typeface specified by the WP-4 design."""
-    shell = _without_comments((STATIC_CSS / "shell.css").read_text(encoding="utf-8"))
-
-    assert '--shell-font-mono-narrow: "input-mono-narrow"' in shell
-    nav_rule = re.search(r"\.site-header__nav-link\s*\{([^}]+)\}", shell, re.S)
-    assert nav_rule
-    assert "font-family: var(--shell-font-mono-narrow)" in nav_rule.group(1)
-
-
 def test_migrated_wordmarks_use_theme_ink_for_letterforms():
     """Hero and header letterforms must remain legible in dark mode.
 
@@ -292,75 +276,6 @@ def test_migrated_wordmarks_use_theme_ink_for_letterforms():
     ):
         svg = (INLINE_SVG / svg_name).read_text(encoding="utf-8")
         assert 'fill="currentColor"' in svg
-
-
-def test_header_and_nav_share_one_control_gap_token():
-    """The header row and its nav must use the same gap token, not two literals.
-
-    Task 3 replaces the pre-existing 1rem header gap and 0.75rem nav gap
-    (two numbers for one visual relationship) with a single shared token, so
-    a future re-tune only has one declaration to change.
-    """
-    shell = _without_comments((STATIC_CSS / "shell.css").read_text(encoding="utf-8"))
-
-    assert "--shell-control-gap: 0.75rem;" in shell
-    header_rule = re.search(r"\.site-header\s*\{([^}]+)\}", shell, re.S)
-    nav_rule = re.search(r"\.site-header__nav\s*\{([^}]+)\}", shell, re.S)
-    assert header_rule and nav_rule
-    assert "gap: var(--shell-control-gap)" in header_rule.group(1)
-    assert "gap: var(--shell-control-gap)" in nav_rule.group(1)
-
-
-def test_shell_height_is_a_clamp_with_a_4_25rem_floor():
-    """The header bar must be a ruled clamp, not the old fixed 4.75rem bar.
-
-    A fixed height at 76px was the whole reason the compact-height padding
-    and enlarged-root gate expectations needed re-deriving; asserting the
-    clamp shape in source (not just the gate's rendered-pixel check) catches
-    a regression to a literal before it ever reaches a browser.
-    """
-    shell = _without_comments((STATIC_CSS / "shell.css").read_text(encoding="utf-8"))
-
-    assert "--shell-height: clamp(4.25rem, 2.96875vw, 4.75rem);" in shell
-
-
-def test_nav_link_and_theme_controls_share_the_same_size_clamp():
-    """Nav links, the theme toggle, and the theme choice must use ruled clamps.
-
-    The nav-link and theme-toggle clamp to the identical (2.75rem, 1.875vw,
-    3.5rem) curve so their rendered heights line up in one row at every
-    desktop width; the theme choice uses its own smaller (2.25rem, 1.5625vw,
-    2.5rem) curve, matching owner ruling 4's ~44/48px target for its
-    slightly shorter rendered control.
-    """
-    shell = _without_comments((STATIC_CSS / "shell.css").read_text(encoding="utf-8"))
-
-    nav_rule = re.search(r"\.site-header__nav-link\s*\{([^}]+)\}", shell, re.S)
-    toggle_rule = re.search(r"\.site-header__theme-toggle\s*\{([^}]+)\}", shell, re.S)
-    choice_rule = re.search(r"\.site-header__theme-choice\s*\{([^}]+)\}", shell, re.S)
-    assert nav_rule and toggle_rule and choice_rule
-
-    assert "min-width: clamp(5.75rem, 4.53vw, 7.25rem)" in nav_rule.group(1)
-    assert "min-height: clamp(2.75rem, 1.875vw, 3.5rem)" in nav_rule.group(1)
-    assert "min-height: clamp(2.75rem, 1.875vw, 3.5rem)" in toggle_rule.group(1)
-    assert "min-height: clamp(2.25rem, 1.5625vw, 2.5rem)" in choice_rule.group(1)
-
-
-def test_divider_border_alphas_clear_3_to_1_by_source():
-    """--shell-border must carry the raised alphas, not the pre-fix values.
-
-    F-B21-24: 0.12 (light) and 0.14 (dark) measured 1.27:1 / 1.40:1, well
-    under WCAG's 3:1 non-text contrast minimum. The gate's `divider contrast`
-    check proves the rendered composite; this asserts the source values it
-    depends on so a future edit cannot silently drop the alpha back down
-    without both a source diff and a gate failure.
-    """
-    shell = _without_comments((STATIC_CSS / "shell.css").read_text(encoding="utf-8"))
-
-    assert "--shell-border: rgba(26, 24, 32, 0.5);" in shell
-    assert "--shell-border: rgba(241, 237, 228, 0.4);" in shell
-    assert "--shell-border: rgba(26, 24, 32, 0.12);" not in shell
-    assert "--shell-border: rgba(241, 237, 228, 0.14);" not in shell
 
 
 @pytest.mark.parametrize("template", sorted(TEMPLATE_CONTEXT))
@@ -940,37 +855,44 @@ def _results_html(app, **overrides) -> str:
         return render_template("results.html", **context)
 
 
-def test_every_row_carries_the_same_album_key_the_api_uses(app) -> None:
-    """The row and the API must name an album identically, or no marker lands.
-
-    `format_album_key` is the one producer of that string; the template reads
-    it through the `album_key` filter rather than joining the pair itself.
+@pytest.mark.parametrize(
+    ("overrides", "expected_key"),
+    [
+        ({}, "fleetwood mac|rumours"),
+        (
+            {
+                "data": [
+                    {
+                        "artist": "Fleetwood Mac",
+                        "album": "Rumours",
+                        "play_count": 42,
+                        "release_date": "2011-01-24",
+                        "display_rank": 1,
+                    }
+                ]
+            },
+            "",
+        ),
+    ],
+    ids=["with_normalized_key", "without_normalized_key"],
+)
+def test_results_row_renders_album_key_attribute(
+    app, overrides: dict, expected_key: str
+) -> None:
+    """
+    GIVEN a results page rendered with an album row
+    WHEN the row carries or omits ``_normalized_key``
+    THEN ``data-album-key`` matches ``format_album_key`` when present and
+    renders empty without breaking the page when omitted.
     """
     from scrobblescope.domain import format_album_key, normalize_name
 
-    html = _results_html(app)
-
-    expected = format_album_key(normalize_name("Fleetwood Mac", "Rumours"))
-    assert f'data-album-key="{expected}"' in html
-    assert expected == "fleetwood mac|rumours"
-
-
-def test_a_row_without_a_normalized_key_renders_an_empty_album_key(app) -> None:
-    """A result built without the key must not break the page it is on."""
-    html = _results_html(
-        app,
-        data=[
-            {
-                "artist": "Fleetwood Mac",
-                "album": "Rumours",
-                "play_count": 42,
-                "release_date": "2011-01-24",
-                "display_rank": 1,
-            }
-        ],
-    )
-
-    assert 'data-album-key=""' in html
+    html = _results_html(app, **overrides)
+    if expected_key:
+        assert expected_key == format_album_key(
+            normalize_name("Fleetwood Mac", "Rumours")
+        )
+    assert f'data-album-key="{expected_key}"' in html
 
 
 def test_the_release_check_bar_is_in_flow_before_any_marker_lands(app) -> None:

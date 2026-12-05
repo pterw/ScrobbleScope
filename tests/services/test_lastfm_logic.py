@@ -75,14 +75,42 @@ async def test_fetch_top_albums_aggregates_play_counts():
 
 
 @pytest.mark.asyncio
-async def test_fetch_top_albums_min_plays_filter():
+@pytest.mark.parametrize(
+    (
+        "tracks_a",
+        "tracks_b",
+        "expected_plays",
+        "expected_tracks",
+        "expected_failed",
+    ),
+    [
+        (
+            [_track("Artist A", "Album A", f"Track {i}") for i in range(8)],
+            [_track("Artist B", "Album B", f"Track {i}") for i in range(12)],
+            8,
+            8,
+            ["plays"],
+        ),
+        (
+            [_track("Artist A", "Album A", "Song One")] * 8
+            + [_track("Artist A", "Album A", "Song Two")] * 7,
+            [_track("Artist B", "Album B", f"Song {i}") for i in range(5)] * 3,
+            15,
+            2,
+            ["tracks"],
+        ),
+    ],
+    ids=["below_min_plays", "below_min_tracks"],
+)
+async def test_fetch_top_albums_excludes_albums_below_threshold(
+    tracks_a, tracks_b, expected_plays, expected_tracks, expected_failed
+):
     """
-    GIVEN album A with 8 plays (below default min_plays=10) and album B with 12
+    GIVEN album A failing either min_plays or min_tracks and album B passing both
     WHEN fetch_top_albums_async runs with default thresholds
-    THEN only album B survives the filter.
+    THEN only album B survives in eligible and album A is recorded in exclusions
+    with its counts and failed threshold name.
     """
-    tracks_a = [_track("Artist A", "Album A", f"Track {i}") for i in range(8)]
-    tracks_b = [_track("Artist B", "Album B", f"Track {i}") for i in range(12)]
     pages = [_page(tracks_a + tracks_b)]
     fetch_meta: dict[str, Any] = {"status": "ok"}
 
@@ -101,44 +129,9 @@ async def test_fetch_top_albums_min_plays_filter():
     assert len(excluded) == 1
     excluded_album = next(iter(excluded.values()))
     assert excluded_album["artist"] == "Artist A"
-    assert excluded_album["play_count"] == 8
-    assert excluded_album["track_count"] == 8
-    assert excluded_album["failed_thresholds"] == ["plays"]
-
-
-@pytest.mark.asyncio
-async def test_fetch_top_albums_min_tracks_filter():
-    """
-    GIVEN album A with 15 plays but only 2 distinct track names (below min_tracks=3)
-    and album B with 15 plays and 5 distinct track names (above min_tracks=3)
-    WHEN fetch_top_albums_async runs with default thresholds
-    THEN only album B is returned.
-    """
-    tracks_a = [_track("Artist A", "Album A", "Song One")] * 8 + [
-        _track("Artist A", "Album A", "Song Two")
-    ] * 7
-    tracks_b = [_track("Artist B", "Album B", f"Song {i}") for i in range(5)] * 3
-    pages = [_page(tracks_a + tracks_b)]
-    fetch_meta: dict[str, Any] = {"status": "ok"}
-
-    with (
-        patch(
-            "scrobblescope.lastfm.fetch_all_recent_tracks_async",
-            new=AsyncMock(return_value=(pages, fetch_meta)),
-        ),
-    ):
-        selection, _ = await fetch_top_albums_async("testuser", 2023)
-    result, excluded = selection.eligible, selection.exclusions
-
-    artist_keys = {v["original_artist"] for v in result.values()}
-    assert "Artist B" in artist_keys
-    assert "Artist A" not in artist_keys
-    assert len(excluded) == 1
-    excluded_album = next(iter(excluded.values()))
-    assert excluded_album["artist"] == "Artist A"
-    assert excluded_album["play_count"] == 15
-    assert excluded_album["track_count"] == 2
-    assert excluded_album["failed_thresholds"] == ["tracks"]
+    assert excluded_album["play_count"] == expected_plays
+    assert excluded_album["track_count"] == expected_tracks
+    assert excluded_album["failed_thresholds"] == expected_failed
 
 
 @pytest.mark.asyncio

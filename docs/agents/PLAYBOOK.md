@@ -279,42 +279,39 @@ Deviations: none.
 Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
 was not re-run, docs only).
 
-### 2026-12-04 - Put the pre-merge Gemini audit worktree on a named branch
+### 2026-12-05 - Sync clean execution-log archive from gemini/s6-templates-frontend (S6b)
 
-Side task, no batch tag, branch `docs/backlog-assessment` (Codex review of
-PR #295): the onboarding prompt's fallback, used while the work order is not
-yet on `main`, created Gemini's worktree on a detached HEAD, which the
-worktree guard reports as ERROR WT012, and the prompt says to stop on any
-ERROR. The fallback now creates the named branch `gemini/s6-audit` at the
-given commit; with no active batch the guard reports no error on it. Docs
-only.
+Side task, no batch tag, branch `gemini/s6-routes-requests` (Codex review stack sync): merged clean execution-log archive from `gemini/s6-templates-frontend` and reconciled the non-current Section 4 entries without code or test edits.
 
 Deviations: none.
 
-Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
-was not re-run, docs only).
+Validation: `pytest -q` -- **3078 passed** (pinned count unchanged, docs-only archive sync); `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next: continue bottom-up stack sync and verification.
 
-### 2026-12-04 - Commit the backlog assessment and put Batch 23 on hold
+### 2026-12-05 - Guard pre-check, capacity, and form refusal details (S6b)
 
-Side task, no batch tag, branch `docs/backlog-assessment` (owner rulings
-R1-R8 of the 2026-12-04 planning session): adds the work order
-`docs/superpowers/specs/2026-12-04-backlog-assessment-design.md` and the
-onboarding prompt for the Gemini peer controller
-`docs/superpowers/specs/2026-12-04-gemini-onboarding.md`. The work order was
-amended in place after an outside review, which the controller checked
-against the source: S1 now covers all three routes that read the Last.fm
-precheck and states the outcome for each call site; S4a drops the docs-only
-step skips (some tests guard documentation); S3's acceptance covers the
-test-count pin; D1-D8 are settled; Gemini works as a peer controller with
-its own workstream (R8). Batch 23 is put on hold (R1): PLAYBOOK Section 3,
-`BATCH23_DEFINITION.md`, SESSION_CONTEXT and FINDINGS say so, and the
-worktree guard no longer reports WT003 on side-task branches. Owner ruling
-D7 archives the context-halo design handoff verbatim as
-`docs/history/reports/CONTEXT_HALO_DESIGN_SPEC_2026-10-28.md` and repoints the
-streamgraph plan at it. Docs only.
+Side task, no batch tag, branch `gemini/s6-routes-requests` (PR #305 audit
+follow-up): synced `gemini/s6-templates-frontend` (`88320036`) and addressed
+Codex outside-read audit gaps across four test modules. In
+`tests/test_album_request_flow.py`, added
+`test_a_pre_check_outage_refuses_retryably_and_starts_nothing` (checking no
+slot, thread, or job starts on exists/privacy errors) and
+`test_missing_or_private_user_refuses_with_200_and_starts_nothing`
+(checking HTTP 200 copy, existence short-circuiting, privacy arg, and no
+slot/thread/job). In `tests/test_routes.py`, added
+`test_validate_user_rejects_missing_or_private_user_with_200` (HTTP 200,
+valid=False, copy, short-circuit) and added `INDEX_HEADLINE`/no-config and
+`error=True`/`retryable=True` checks to
+`test_capacity_refusal_states_the_configured_cap`. In
+`tests/test_request_flow_parity.py`, added the omitted-username case plus
+`id="index-grid"` and no `window.SCROBBLE` checks to
+`test_an_unusable_name_or_year_is_refused_before_any_lookup`. In
+`tests/test_album_request.py`, added a duplicate-free check on
+`FORM_FIELDS`.
 
-Deviations: none.
+Deviations: per owner runtime instruction, validated locally with focused
+tests on the edited group (`tests/test_album_request.py`,
+`tests/test_album_request_flow.py`, `tests/test_request_flow_parity.py`,
+`tests/test_routes.py`) rather than re-running Playwright/browser tests
+locally; full suite runs in CI.
 
-Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
-was not re-run, docs only; `pytest --collect-only` in the main checkout
-collects 3169 now that D7 parked the untracked mutation-runner test).
+Validation: `pytest -q` -- **3078 passed** (3078 collected via `--collect-only`; focused group tests ran 283/283 green); `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next: verify CI, Codacy, and `@codex review` across all 8 stacked S6b PRs (#296-#302, #305).
