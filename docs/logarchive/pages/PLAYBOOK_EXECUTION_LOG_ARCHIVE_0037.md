@@ -1,6 +1,51 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0037
 
+### 2026-12-04 - Tighten config, utils, retry, worker, jobs, and admission tests (S6b)
+
+Side task, no batch tag, branch `gemini/s6-config-utils-worker-jobs`,
+stacked on `gemini/s6-domain-plays-stats` (S6b Group 02 from the S6a
+audit of `866b4719`): tightened `tests/test_config.py`,
+`tests/test_utils.py`, `tests/test_retry_with_semaphore.py`,
+`tests/test_worker.py`, `tests/test_jobs.py`, and
+`tests/test_admission.py` (`tests/test_idle_exit.py` unchanged, 100%
+keep; 176 -> 165 tests). In `test_config.py`, merged the 4
+`_positive_seconds` valid-input tests into
+`test_positive_seconds_reads_valid_values`. In `test_utils.py`, folded
+`test_format_seconds_mobile_negative_passes_through` into
+`test_format_seconds_mobile` and dropped the redundant `16200` cases in
+`test_format_seconds` and `test_format_seconds_mobile` (same branch as
+`3661`). In `test_retry_with_semaphore.py`, removed duplicate
+`test_respects_retry_after_from_inner` (guarded by
+`test_retry_after_at_cap_sleeps_and_retries`), constant pin
+`test_max_retry_after_default_is_30` (cap behaviour guarded by
+`test_retry_after_above_cap_gives_up_without_sleeping` and
+`test_retry_after_at_cap_sleeps_and_retries`), and the duplicate `("soon", 1)`
+case in `test_parse_retry_after_never_raises`. In `test_worker.py`,
+removed duplicates `test_acquire_job_slot_succeeds_when_capacity_available`
+and `test_acquire_job_slot_fails_when_at_capacity` (guarded by
+`test_release_job_slot_restores_capacity`) and merged
+`test_new_thread_event_loop_selects_loop_by_platform` and
+`test_run_coroutine_handles_run_failure`. In `test_jobs.py`, merged the
+3 missing-job mutator checks into `test_missing_job_mutators_return_false`,
+removed constant pin `test_the_five_bands_tile_the_bar_without_overlap`
+(bands exercised via `test_report_phase_derives_the_percent_from_the_band`),
+and removed duplicate
+`test_fail_internal_error_replaces_results_and_is_not_retryable` (guarded
+by `test_fail_sets_the_classified_fields`,
+`test_fail_replaces_results_with_an_empty_list_and_clears_the_phase`, and
+`test_heatmap_task_classifies_pipeline_crash[unhandled_crash]`). In
+`test_admission.py`, removed duplicate
+`test_a_thread_that_will_not_start_leaves_no_orphan_job` (guarded by
+`test_a_real_thread_start_failure_frees_the_slot_once_and_removes_the_job`).
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3139 passed** (through `with_browser_lock.py`
+with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
+`pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
+open the next S6b group PR once CI and Codex review complete.
+
 ### 2026-12-04 - Tighten domain, plays, stats, unmatched, and heatmap tests (S6b)
 
 Side task, no batch tag, branch `gemini/s6-domain-plays-stats`, stacked
@@ -75,24 +120,6 @@ Validation: `pytest -q` -- **3172 passed** (through `with_browser_lock.py`
 with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
 `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
 open the next S6b group PR once stacked/base state is ready.
-<<<<<<< HEAD
-
-### 2026-12-04 - Put the pre-merge Gemini audit worktree on a named branch
-
-Side task, no batch tag, branch `docs/backlog-assessment` (Codex review of
-PR #295): the onboarding prompt's fallback, used while the work order is not
-yet on `main`, created Gemini's worktree on a detached HEAD, which the
-worktree guard reports as ERROR WT012, and the prompt says to stop on any
-ERROR. The fallback now creates the named branch `gemini/s6-audit` at the
-given commit; with no active batch the guard reports no error on it. Docs
-only.
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
-was not re-run, docs only).
-=======
->>>>>>> gemini/s6-domain-plays-stats
 
 ### 2026-12-04 - Put the pre-merge Gemini audit worktree on a named branch
 

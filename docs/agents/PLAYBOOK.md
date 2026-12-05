@@ -239,6 +239,14 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Sync clean execution-log archive from gemini/s6-templates-frontend (S6b)
+
+Side task, no batch tag, branch `gemini/s6-routes-requests` (Codex review stack sync): merged clean execution-log archive from `gemini/s6-templates-frontend` and reconciled the non-current Section 4 entries without code or test edits.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3078 passed** (pinned count unchanged, docs-only archive sync); `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next: continue bottom-up stack sync and verification.
+
 ### 2026-12-05 - Guard pre-check, capacity, and form refusal details (S6b)
 
 Side task, no batch tag, branch `gemini/s6-routes-requests` (PR #305 audit
@@ -295,57 +303,10 @@ with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
 `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
 owner review and merge of stacked S6b PRs #296-#302, #305 once final PR checks pass.
 
-### 2026-12-05 - Guard top-to-first ArrowDown step in stream key target (S6b)
+### 2026-12-05 - Sync clean execution-log archive from gemini/s6-orchestrator-pipeline (S6b)
 
-Side task, no batch tag, branch `gemini/s6-templates-frontend` (PR #302
-audit follow-up): synced `gemini/s6-orchestrator-pipeline` (`e7d5eee9`) and
-added `("ArrowDown", (0, 0), (0, 1))` to
-`test_stream_key_target_moves_one_step_and_clamps_at_each_edge` in
-`tests/frontend/test_heatmap_pure_functions.py` so top-to-first-layer entry
-remains explicitly covered alongside edge clamping.
-
-Deviations: per owner runtime instruction, validated locally with focused
-tests on the edited group (`tests/frontend/test_heatmap_pure_functions.py`,
-`tests/test_module_boundaries.py`, `tests/test_template_shell.py`,
-`tests/frontend/test_results_ranking_agreement.py`,
-`tests/test_design_snapshot.py`, `tests/test_requirements_split.py`)
-rather than re-running Playwright/browser tests locally; full suite runs in CI.
-
-Validation: `pytest -q` -- **3098 passed** (3098 collected via `--collect-only`; focused group tests ran 141/141 green); `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next: sync stack PR #305 and address its audit gaps.
-
-### 2026-12-05 - Lean template, boundary, and heatmap pure tests (S6b)
-
-Side task, no batch tag, branch `gemini/s6-templates-frontend`, stacked on
-`gemini/s6-orchestrator-pipeline` (S6b Group 04 from the S6a audit of
-`866b4719`): tightened `tests/frontend/test_heatmap_pure_functions.py`,
-`tests/test_module_boundaries.py`, and `tests/test_template_shell.py`
-(`tests/frontend/test_results_ranking_agreement.py`,
-`tests/test_design_snapshot.py`, and `tests/test_requirements_split.py`
-unchanged, 100% keep; 280 -> 263 node IDs, -17). In
-`test_heatmap_pure_functions.py`, narrowed
-`test_export_header_layout_columns` to unparametrized
-`test_export_header_layout_falls_back_to_one_column_when_narrow` (dropping
-duplicate 1280px and 340px cases already guarded by beside/stacked header
-layout tests), removed duplicate `test_a_window_with_no_best_day_shows_no_date`
-(guarded by `a_window_with_no_plays_has_no_best_day`), and removed
-duplicate `test_stream_key_target_walks_from_the_top_down_to_the_last_layer`
-(guarded by `test_stream_key_target_moves_one_step_and_clamps_at_each_edge`).
-In `test_module_boundaries.py`, strengthened
-`test_release_status_strings_are_the_ones_the_browser_compares` to check
-`templates/results.html` wire strings and vocabulary distinctness instead of
-self-referential constant pins. In `test_template_shell.py`, preserved all
-`config/docsync.toml`-pinned `INDEX_TOKENS` checks, strengthened
-`test_every_page_loads_exactly_one_framework_stylesheet` to require Tailwind
-without Bootstrap so duplicate
-`test_each_page_loads_the_framework_its_markup_is_written_for` (-8) could
-be removed, removed the 5 `shell.css` source-text constant-pin tests (-5;
-rendered header geometry and 3:1 divider contrast are gated by
-`frontend_gate.py`), and merged the 2 album-key row rendering tests into
-parametrized `test_results_row_renders_album_key_attribute`.
+Side task, no batch tag, branch `gemini/s6-templates-frontend` (Codex review stack sync): merged clean execution-log archive from `gemini/s6-orchestrator-pipeline` and reconciled the non-current Section 4 entries without code or test edits.
 
 Deviations: none.
 
-Validation: `pytest -q` -- **3094 passed** (through `with_browser_lock.py`
-with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
-`pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
-open the final S6b group PR once CI and Codex review complete.
+Validation: `pytest -q` -- **3098 passed** (pinned count unchanged, docs-only archive sync); `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next: continue bottom-up stack sync and verification.
