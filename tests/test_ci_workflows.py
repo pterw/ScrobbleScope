@@ -223,3 +223,71 @@ def test_playwright_packages_are_restored_seeded_and_saved_around_the_install():
     saves = [line for line in code[runs[0] + 1 :] if _copies(line, APT_ARCHIVES, path)]
     assert seeds, "no line before the install copies the cache into apt's archives"
     assert saves, "no line after the install copies apt's archives back to the cache"
+
+
+#: Decision 1 of the S4a plan: a pull request run is keyed on its number, every
+#: other run on its own run id, so only a superseded pull request run shares a
+#: group with a newer one.
+CONCURRENCY_GROUP = (
+    "${{ github.workflow }}-${{ github.event_name == 'pull_request' && "
+    "format('pr-{0}', github.event.pull_request.number) || github.run_id }}"
+)
+CANCEL_ON_PULL_REQUEST = "${{ github.event_name == 'pull_request' }}"
+
+
+def _top_level_block(workflow_text: str, key: str) -> list[str]:
+    """Return the indent-2 lines under the top-level ``key:`` line."""
+    lines = _lines(workflow_text)
+    start = next((i for i, line in enumerate(lines) if line == f"{key}:"), None)
+    assert start is not None, f"no top-level {key!r} block in test.yml"
+    block = []
+    for line in lines[start + 1 :]:
+        if line.strip() and _indent(line) == 0:
+            break
+        block.append(line)
+    return block
+
+
+def test_top_level_block_reader_names_a_missing_key():
+    """GIVEN a workflow without a concurrency block
+    WHEN the reader is asked for it
+    THEN it fails naming the key, so a deleted block is not read as empty."""
+    with pytest.raises(AssertionError, match="no top-level 'concurrency'"):
+        _top_level_block("on:\n  push:\njobs:\n  a:\n", "concurrency")
+
+
+@pytest.mark.parametrize(
+    ("key", "expected"),
+    [
+        ("group", CONCURRENCY_GROUP),
+        ("cancel-in-progress", CANCEL_ON_PULL_REQUEST),
+    ],
+    ids=["group-keys-pr-by-number-and-others-by-run", "cancel-only-on-pull-request"],
+)
+def test_concurrency_cancels_only_a_superseded_pull_request_run(key, expected):
+    """GIVEN the workflow's top-level concurrency block
+    WHEN a newer run of the same pull request, or a push to main, starts
+    THEN only the superseded pull request run shares its group and is
+    cancelled; a push run has a group of its own and is never cancelled."""
+    block = _top_level_block(WORKFLOW.read_text(encoding="utf-8"), "concurrency")
+    assert _value(block, key) == expected
+
+
+def test_quality_gate_still_runs_after_a_cancel():
+    """GIVEN a run cancelled by a newer push
+    WHEN GitHub decides which jobs still start
+    THEN quality-gate starts and reports the cancel, never a skipped pass."""
+    job = _job_lines(WORKFLOW.read_text(encoding="utf-8"), "quality-gate")
+    assert _value(job, "if") == "always()"
+
+
+def test_checks_steps_after_pre_commit_run_unless_cancelled():
+    """GIVEN the checks job
+    WHEN a step before it has failed but the run was not cancelled
+    THEN every step after pre-commit still runs, so one run reports every failure."""
+    steps = list(_steps(WORKFLOW.read_text(encoding="utf-8"), "checks").items())
+    names = [name for name, _ in steps]
+    after = steps[names.index("Run pre-commit checks") + 1 :]
+    assert after
+    for name, step in after:
+        assert _value(step, "if") == "${{ !cancelled() }}", name

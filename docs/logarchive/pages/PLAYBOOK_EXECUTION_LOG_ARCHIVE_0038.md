@@ -1,18 +1,17 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0038
 
-### 2026-12-05 - Plan the S1 Last.fm call path
+### 2026-12-05 - Plan the S4a CI quick wins
 
-Side task, no batch tag, branch `fix/s1-lastfm-call-path` (work order
-`docs/superpowers/specs/2026-12-04-backlog-assessment-design.md`, card S1;
-closes #293 and #294 when it lands): adds the reviewed plan
-`docs/superpowers/plans/2026-12-04-s1-lastfm-call-path.md`. Task 1 freezes
-the `lastfm_refused` error code (message as the owner accepted it) and the
-`REFUSED` precheck verdict; Task 2 routes every Last.fm request through one
-private call path that takes the limiter and classifies the body's error
-number per the card's outcome tables; Task 3 makes every route map every
-verdict and states in README, DEPLOY and `.env.example` that the key owner
-needs Last.fm Pro. Docs only; the plan is the branch's first commit.
+Side task, no batch tag, branch `ci/s4a-quick-wins` (work order
+`docs/superpowers/specs/2026-12-04-backlog-assessment-design.md`, card S4a):
+adds the reviewed plan
+`docs/superpowers/plans/2026-12-04-s4a-ci-quick-wins.md`. One task: a
+PR-only `concurrency` group with `cancel-in-progress`, so a newer push to a
+pull request cancels its superseded run, and `if: ${{ !cancelled() }}` on the
+`checks` steps after pre-commit, so one run reports every failure; the
+`quality-gate` aggregator is unchanged. Docs only; the plan is the branch's
+first commit.
 
 Deviations: none.
 

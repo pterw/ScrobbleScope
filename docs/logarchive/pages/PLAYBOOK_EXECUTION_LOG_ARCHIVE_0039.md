@@ -1,0 +1,41 @@
+<!-- DOCSYNC:ARCHIVE-PAGE v1 -->
+# PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0039
+
+### 2026-12-05 - Plan the S1 Last.fm call path
+
+Side task, no batch tag, branch `fix/s1-lastfm-call-path` (work order
+`docs/superpowers/specs/2026-12-04-backlog-assessment-design.md`, card S1;
+closes #293 and #294 when it lands): adds the reviewed plan
+`docs/superpowers/plans/2026-12-04-s1-lastfm-call-path.md`. Task 1 freezes
+the `lastfm_refused` error code (message as the owner accepted it) and the
+`REFUSED` precheck verdict; Task 2 routes every Last.fm request through one
+private call path that takes the limiter and classifies the body's error
+number per the card's outcome tables; Task 3 makes every route map every
+verdict and states in README, DEPLOY and `.env.example` that the key owner
+needs Last.fm Pro. Docs only; the plan is the branch's first commit.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
+was not re-run, docs only).
+
+### 2026-12-05 - Cancel superseded PR runs and report every checks failure
+
+Side task, no batch tag, branch `ci/s4a-quick-wins` (plan
+`docs/superpowers/plans/2026-12-04-s4a-ci-quick-wins.md`, Task 1, landed as
+`8a7763e7`): `.github/workflows/test.yml` gains a workflow-level
+`concurrency` group keyed by pull request number for `pull_request` events
+and by run id otherwise, with `cancel-in-progress` only for pull requests,
+so a newer push cancels the superseded run and a run on `main` is never
+cancelled or queued. The four `checks` steps after "Run pre-commit checks"
+run under `if: ${{ !cancelled() }}`, so a lint failure no longer hides the
+test results; `quality-gate` keeps `if: always()`.
+`tests/test_ci_workflows.py` pins the group keys, the pull-request-only
+cancel, the guard on every step after pre-commit, and that the aggregator
+still runs after a cancel. Plan Task 1 boxes ticked; acceptance (a) and (b)
+wait on the pull request's CI.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3174 passed** (3169 plus the five new cases in
+`tests/test_ci_workflows.py`; the landing gate-runner runs the scoped gates).
