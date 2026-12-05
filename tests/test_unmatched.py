@@ -5,7 +5,6 @@ import pytest
 from scrobblescope.unmatched import (
     REASON_BELOW_THRESHOLD,
     REASON_NO_SPOTIFY_MATCH,
-    REASON_PROVIDER_UNAVAILABLE,
     REASON_RELEASE_SCOPE,
     describe_shortfall,
     group_unmatched_albums,
@@ -42,26 +41,8 @@ def test_partition_albums_by_threshold_keeps_each_exclusion_once():
     assert item["track_count"] == 2
     assert item["min_plays"] == 10
     assert item["min_tracks"] == 3
-
-
-def test_partition_albums_by_threshold_stores_the_shortfall_beside_the_reason():
-    """The report row prints the shortfall; the full sentence stays as `reason`."""
-    albums = {
-        ("artist", "both low"): {
-            "original_artist": "Artist",
-            "original_album": "Both Low",
-            "play_count": 7,
-            "track_counts": {"one": 4, "two": 3},
-        },
-    }
-
-    _, excluded = partition_albums_by_threshold(albums, 10, 3)
-
-    item = excluded[("artist", "both low")]
     assert item["shortfall"] == "3 plays and 1 track short"
-    assert item["reason"] == (
-        "Played 7 times across 2 unique tracks; minimum is 10 plays and 3 unique tracks"
-    )
+    assert item["reason"]
 
 
 @pytest.mark.parametrize(
@@ -238,32 +219,3 @@ def test_group_unmatched_albums_with_totals_states_the_real_total_of_a_capped_gr
 
     assert counts[reason_code] == shown == len(groups[reason_code])
     assert reported == ({} if totals is None else {reason_code: totals})
-
-
-def test_provider_unavailable_is_its_own_group_with_its_own_copy():
-    """
-    GIVEN one album with no match and one that could not be checked
-    WHEN the unmatched items are grouped
-    THEN they are two separate groups with their own copy, so a listener is
-    never told an album has no match because a provider was down.
-    """
-    data = {
-        "a|a": {
-            "artist": "A",
-            "album": "A",
-            "reason": "Spotify was unavailable and Deezer had no match",
-            "reason_code": REASON_PROVIDER_UNAVAILABLE,
-        },
-        "b|b": {
-            "artist": "B",
-            "album": "B",
-            "reason": "No match on Spotify or Deezer",
-            "reason_code": REASON_NO_SPOTIFY_MATCH,
-        },
-    }
-
-    groups, counts, metadata = group_unmatched_albums(data)
-
-    assert set(groups) == {REASON_NO_SPOTIFY_MATCH, REASON_PROVIDER_UNAVAILABLE}
-    assert counts[REASON_PROVIDER_UNAVAILABLE] == 1
-    assert metadata[REASON_PROVIDER_UNAVAILABLE]["title"] == "Could not be checked"

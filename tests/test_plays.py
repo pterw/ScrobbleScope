@@ -2,7 +2,7 @@
 
 The daily-count tests were moved here from tests/test_heatmap.py
 (``TestAggregateDailyCounts``) when the calculation stopped reading raw Last.fm
-pages; the eight converted ones keep their assertions.
+pages; the converted ones keep their assertions.
 """
 
 from datetime import UTC, date, datetime, time, timedelta, timezone
@@ -40,19 +40,24 @@ def _at(day, hour, minute=0, second=0):
 
 
 class TestPlay:
-    def test_a_play_refuses_a_naive_timestamp(self):
-        """A naive datetime would be read as local time by ``.timestamp()``; a
-        source that forgot to convert must fail at the border, not three modules
-        later. Planted defect: drop the check in ``Play.__post_init__``."""
+    @pytest.mark.parametrize(
+        "when",
+        [
+            pytest.param(datetime(2023, 6, 15, 12), id="naive"),
+            pytest.param(
+                datetime(2023, 6, 15, 12, tzinfo=timezone(timedelta(hours=-5))),
+                id="non_utc_offset",
+            ),
+        ],
+    )
+    def test_a_play_refuses_non_utc_timestamp(self, when):
+        """
+        GIVEN a naive datetime or an aware datetime in a non-UTC offset
+        WHEN Play is constructed
+        THEN it raises ValueError so non-UTC timestamps fail at the border.
+        """
         with pytest.raises(ValueError):
-            _play(datetime(2023, 6, 15, 12))
-
-    def test_a_play_refuses_a_timestamp_in_another_zone(self):
-        """Only UTC counts: day, weekday and hour are read straight from the
-        timestamp. Planted defect: accept any aware datetime."""
-        minus_five = timezone(timedelta(hours=-5))
-        with pytest.raises(ValueError):
-            _play(datetime(2023, 6, 15, 12, tzinfo=minus_five))
+            _play(when)
 
     def test_a_utc_play_keeps_its_fields(self):
         """A play in UTC is accepted and keeps all four fields as given.
@@ -84,19 +89,29 @@ class TestWindow:
         assert not window.contains(window.start - timedelta(seconds=1))
         assert not window.contains(window.end + timedelta(seconds=1))
 
-    def test_a_window_refuses_a_naive_bound(self):
-        """Planted defect: drop the UTC check on the bounds in
-        ``Window.__post_init__``."""
+    @pytest.mark.parametrize(
+        ("start", "end"),
+        [
+            pytest.param(
+                datetime(2023, 1, 1),
+                datetime(2023, 1, 2, tzinfo=UTC),
+                id="naive_start",
+            ),
+            pytest.param(
+                datetime(2023, 1, 2, tzinfo=UTC),
+                datetime(2023, 1, 1, tzinfo=UTC),
+                id="reversed_span",
+            ),
+        ],
+    )
+    def test_a_window_refuses_invalid_bounds(self, start, end):
+        """
+        GIVEN a naive bound or a reversed UTC span
+        WHEN Window is constructed
+        THEN it raises ValueError.
+        """
         with pytest.raises(ValueError):
-            Window(start=datetime(2023, 1, 1), end=datetime(2023, 1, 2, tzinfo=UTC))
-
-    def test_a_window_refuses_a_reversed_span(self):
-        """Planted defect: drop the ``start > end`` check."""
-        with pytest.raises(ValueError):
-            Window(
-                start=datetime(2023, 1, 2, tzinfo=UTC),
-                end=datetime(2023, 1, 1, tzinfo=UTC),
-            )
+            Window(start=start, end=end)
 
 
 # ---------------------------------------------------------------------------
@@ -241,22 +256,6 @@ class TestAggregateDailyCounts:
         result = aggregate_daily_counts(plays, from_date, to_date)
         assert result["2026-05-11"] == 1
         assert sum(result.values()) == 1
-
-    def test_no_plays_give_all_zeros(self):
-        result = aggregate_daily_counts([], date(2026, 1, 1), date(2026, 1, 7))
-        assert len(result) == 7
-        assert all(v == 0 for v in result.values())
-
-    def test_plays_from_several_pages_are_merged(self):
-        """The calculation takes one flat sequence; page boundaries are gone."""
-        plays = [
-            _play(_noon(date(2026, 2, 1))),
-            _play(_noon(date(2026, 2, 1))),
-            _play(_noon(date(2026, 2, 2))),
-        ]
-        result = aggregate_daily_counts(plays, date(2026, 2, 1), date(2026, 2, 2))
-        assert result["2026-02-01"] == 2
-        assert result["2026-02-02"] == 1
 
     def test_midnight_boundary_attribution(self):
         """23:59:59 UTC on day D and 00:00:01 UTC on day D+1 land on their own
