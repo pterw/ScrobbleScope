@@ -38,82 +38,170 @@ async def check_user_exists(username):
         except (KeyError, TypeError, ValueError):
             return None
 
-    url = "https://ws.audioscrobbler.com/2.0/"
-    params = {
-        "method": "user.getinfo",
-        "user": username,
-        "api_key": LASTFM_API_KEY,
-        "format": "json",
-    }
-    # check cache first
-    cached_response = get_cached_response(url, params)
-    if cached_response:
-        return {
-            "exists": True,
-            "registered_year": _extract_year(cached_response),
-        }
-    # If not cached, proceed with the request. Every caller already wraps
-    # this in its own try/except (F-B22-1): a raised exception here reaches
-    # the caller as "validation unavailable", which is the correct signal
-    # for a rate limit, timeout, or malformed response. Reporting exists=True
-    # instead would show a confirmed-valid username for input Last.fm never
-    # actually verified.
-    async with create_optimized_session() as session:
-        async with session.get(url, params=params) as resp:
-            if resp.status == 200:
-                data = await resp.json()
-                # Last.fm can answer error 6 ("User not found") in a 200
-                # body: that is not-found, and never cached as a hit.
-                if isinstance(data, dict) and str(data.get("error")) == "6":
-                    return {"exists": False, "registered_year": None}
-                # Only a body that carries the user is a verified account.
-                if isinstance(data, dict) and isinstance(data.get("user"), dict):
-                    set_cached_response(url, data, params)
-                return {
-                    "exists": True,
-                    "registered_year": _extract_year(data),
-                }
-            elif resp.status == 404:
-                return {"exists": False, "registered_year": None}
-            else:
-                resp.raise_for_status()
+    # Error 6 in the body, or HTTP 404, is not-found. A rate limit, a refusal,
+    # an outage or a malformed answer raises ProviderError: every caller
+    # treats an exception as "validation unavailable" (F-B22-1), never as a
+    # verified account.
+    outcome, answer = await _precheck(
+        "user.getinfo", {"user": username}, _has_mapping("user"), "missing"
+    )
+    if outcome == "missing":
+        return {"exists": False, "registered_year": None}
+    return {"exists": True, "registered_year": _extract_year(answer.body)}
 
 
 async def check_profile_is_public(username: str) -> bool:
     """Return whether Last.fm permits access to *username*'s recent listening.
 
     A private profile is distinct from an account with no scrobbles: Last.fm
-    answers ``user.getrecenttracks`` with HTTP 403 and error 17 only when
-    recent listening is not public. Every other failure remains an operational
-    error for the caller to handle rather than a privacy verdict.
+    answers ``user.getrecenttracks`` with error 17 only when recent listening
+    is not public. Every other failure raises ``ProviderError`` rather than
+    reading as a privacy verdict. A private verdict is never cached: the owner
+    told to make the profile public must not be refused from the cache.
     """
+    outcome, _ = await _precheck(
+        "user.getrecenttracks",
+        {"user": username, "limit": 1},
+        _has_mapping("recenttracks"),
+        "private",
+    )
+    return outcome == "ok"
 
-    def _is_private_profile(data: Any) -> bool:
-        return isinstance(data, dict) and str(data.get("error")) == "17"
 
-    url = "https://ws.audioscrobbler.com/2.0/"
-    params = {
-        "method": "user.getrecenttracks",
-        "user": username,
+@dataclass(frozen=True, slots=True)
+class LastfmAnswer:
+    """One Last.fm answer, read once; never carries the request's key."""
+
+    status: int  # HTTP status; 200 for a cache hit
+    body: Any  # parsed JSON, or None when the body is not JSON
+    error: int | None  # the body's "error" number (digits only), else None
+    retry_after: str | None  # the raw Retry-After header on a 429, else None
+    from_cache: bool  # True when answered from REQUEST_CACHE
+    content_type: str  # the response's content type ("" for a cache hit)
+
+
+def _lastfm_request(method: str, params: dict) -> tuple[str, dict]:
+    """Return the endpoint and the full params; the one site that builds them."""
+    full_params = {
+        **params,
+        "method": method,
         "api_key": LASTFM_API_KEY,
         "format": "json",
-        "limit": 1,
     }
-    # Only a well-formed public answer is ever cached, so a hit is public.
-    # A private verdict is never cached: the owner told to make the profile
-    # public must not be refused from the cache for an hour after doing so.
-    if get_cached_response(url, params):
-        return True
+    return "https://ws.audioscrobbler.com/2.0/", full_params
 
+
+def _body_error(body: Any) -> int | None:
+    """Return the body's error number (digits only), else None."""
+    text = str(body.get("error")) if isinstance(body, dict) else ""
+    return int(text) if text.isdigit() and len(text) <= 3 else None
+
+
+async def _call_lastfm(session, method: str, params: dict) -> LastfmAnswer:
+    """Answer one Last.fm call from the cache, or with one throttled request.
+
+    Never logs and never writes the cache: each caller owns both.
+    """
+    url, full_params = _lastfm_request(method, params)
+    cached = get_cached_response(url, full_params)
+    if cached is not None:
+        return LastfmAnswer(200, cached, None, None, True, "")
+    async with get_lastfm_limiter():
+        async with session.get(url, params=full_params) as resp:
+            try:
+                body = await resp.json(content_type=None)
+            except (aiohttp.ContentTypeError, ValueError):
+                body = None
+            retry_after = (
+                resp.headers.get("Retry-After") if resp.status == 429 else None
+            )
+            return LastfmAnswer(
+                resp.status,
+                body,
+                _body_error(body),
+                retry_after,
+                False,
+                resp.content_type,
+            )
+
+
+def _cache_answer(method: str, params: dict, data: Any) -> None:
+    """Store *data* under the key ``_call_lastfm`` reads."""
+    url, full_params = _lastfm_request(method, params)
+    set_cached_response(url, data, full_params)
+
+
+# The body's error number wins over the HTTP status. Sources: the errorcodes
+# page (documentation), staff posts 121030 and 121188, and observed answers.
+_OUTCOME_BY_ERROR = {
+    6: "missing",  # observed: user not found
+    17: "private",  # observed: recent listening not public
+    8: "transient",  # documentation: operation failed
+    11: "transient",  # documentation: service offline
+    16: "transient",  # documentation: temporary error
+    29: "rate_limited",  # documentation: rate limit exceeded
+    10: "refused",  # documentation: invalid API key
+    26: "refused",  # documentation: suspended API key
+    33: "refused",  # staff post: the Pro gate
+}
+
+
+def _classify(answer: LastfmAnswer, is_payload) -> str:
+    """Return the outcome of *answer*; any other error number is unexpected."""
+    if answer.error is not None:
+        return _OUTCOME_BY_ERROR.get(answer.error, "unexpected")
+    if answer.status == 200:
+        return "ok" if is_payload(answer.body) else "transient"
+    if answer.status == 404:
+        return "missing"
+    if answer.status == 429:
+        return "rate_limited"
+    if answer.status == 403:
+        return "unexpected"
+    return "transient"
+
+
+def _log_level(outcome: str) -> int:
+    """Return the level every call site logs *outcome* at."""
+    return logging.ERROR if outcome in ("refused", "unexpected") else logging.WARNING
+
+
+def _answer_detail(answer: LastfmAnswer) -> str:
+    """Name the status, error number and content type, never the body."""
+    number = "none" if answer.error is None else answer.error
+    return (
+        f"HTTP {answer.status}, error number {number}, "
+        f"content type {answer.content_type}"
+    )
+
+
+def _has_mapping(key: str):
+    """Return a predicate: the body carries a *key* mapping."""
+    return lambda body: isinstance(body, dict) and isinstance(body.get(key), dict)
+
+
+async def _precheck(method: str, params: dict, is_payload, owned: str):
+    """Make one precheck call, with no retry; return ``(outcome, answer)``.
+
+    Returns for ``ok`` (cached unless it came from the cache) and for the
+    verdict this precheck *owned* (``missing`` or ``private``). Anything else
+    is logged and raised as ``ProviderError``: ``refused``, ``rate_limited``
+    or ``unavailable``. Never sleeps on Retry-After.
+    """
     async with create_optimized_session() as session:
-        async with session.get(url, params=params) as resp:
-            data = await resp.json()
-            if _is_private_profile(data):
-                return False
-            resp.raise_for_status()
-            if isinstance(data, dict) and isinstance(data.get("recenttracks"), dict):
-                set_cached_response(url, data, params)
-            return True
+        answer = await _call_lastfm(session, method, params)
+    outcome = _classify(answer, is_payload)
+    if outcome in ("missing", "private") and outcome != owned:
+        outcome = "unexpected"
+    if outcome == "ok" and not answer.from_cache:
+        _cache_answer(method, params, answer.body)
+    if outcome in ("ok", owned):
+        return outcome, answer
+    logging.log(
+        _log_level(outcome), f"Last.fm {method}: {_answer_detail(answer)}, {outcome}"
+    )
+    kind = outcome if outcome in ("refused", "rate_limited") else "unavailable"
+    raise ProviderError("lastfm", kind)
 
 
 def _is_well_formed_page(data: Any) -> bool:
@@ -170,18 +258,31 @@ def _page_defect(data: Any) -> str:
     return "missing recenttracks.@attr.totalPages"
 
 
-async def _error_number(resp) -> str:
-    """Return the Last.fm error number in *resp*'s body, or ``"unknown"``.
+def _log_page_answer(page, answer: LastfmAnswer, outcome: str, wait=None) -> None:
+    """Log a page that did not arrive: status, number and type, never the body."""
+    detail = _answer_detail(answer)
+    if outcome == "rate_limited":
+        message = (
+            f"LAST.FM RATE LIMIT on page {page} ({detail}). Retry after {wait}s. "
+            "Current limiter: "
+            f"{LASTFM_REQUESTS_PER_SECOND} req/s, consider reducing concurrency."
+        )
+    elif outcome == "refused":
+        message = f"Last.fm refused page {page}: {detail}"
+    elif outcome == "unexpected":
+        message = f"Unexpected Last.fm answer on page {page}: {detail}"
+    elif answer.status != 200:
+        message = f"Unexpected Last.fm status {answer.status} on page {page}: {detail}"
+    elif answer.body is None:
+        message = f"Invalid JSON from Last.fm page {page}: {detail}"
+    else:
+        message = f"Malformed Last.fm page {page}: {_page_defect(answer.body)}"
+    logging.log(_log_level(outcome), message)
 
-    Digits only: the body itself is never returned, so a caller can log the
-    result without a message or a listener's names reaching a log line.
-    """
-    try:
-        data = await resp.json(content_type=None)
-    except (aiohttp.ClientError, ValueError):
-        return "unknown"
-    number = str(data.get("error")) if isinstance(data, dict) else ""
-    return number if number.isdigit() and len(number) <= 3 else "unknown"
+
+def _page_one_failure(kind: str):
+    """Fail page 1 as rate limited; decline ``unavailable`` (the caller's error)."""
+    return ProviderError("lastfm", "rate_limited") if kind == "rate_limited" else None
 
 
 async def fetch_recent_tracks_page_async(
@@ -193,104 +294,46 @@ async def fetch_recent_tracks_page_async(
     A body that is not a well-formed page (see ``_is_well_formed_page``) is
     treated like a non-200 response: retried, and None if it stays bad. Only
     a well-formed page is cached.
-    Raises ``UserNotFoundError`` if the user is not found (HTTP 404) and
+    Raises ``UserNotFoundError`` if the user is not found (HTTP 404),
     ``PrivateProfileError`` if the profile is private (error 17, in the body
-    of an HTTP 403 or of a 200); neither is retried. Any other 403 is an
-    operational failure, retried like a non-200 status.
+    of any status) and ``ProviderError("lastfm", "refused")`` for errors 10,
+    26 and 33; none is retried. A rate limit (HTTP 429 or error 29) is
+    retried after Retry-After; on page 1 it ends as
+    ``ProviderError("lastfm", "rate_limited")`` once the retries run out.
     """
-    url = "https://ws.audioscrobbler.com/2.0/"
+    method = "user.getrecenttracks"
     params = {
-        "method": "user.getrecenttracks",
         "user": username,
-        "api_key": LASTFM_API_KEY,
-        "format": "json",
         "from": from_ts,
         "to": to_ts,
         "limit": 200,
         "page": page,
     }
 
-    # check cache first
-    cached_response = get_cached_response(url, params)
-    if cached_response:
-        return cached_response
-
-    limiter = get_lastfm_limiter()
-
     async def fetch_once():
-        async with limiter:
-            logging.debug(f"Requesting Last.fm page {page}")
-            async with session.get(url, params=params) as resp:
-                if resp.status == 429:
-                    retry_after = parse_retry_after(resp.headers.get("Retry-After"))
-                    logging.warning(
-                        f"⚠️ LAST.FM RATE LIMIT (429) on page {page}! "
-                        f"Retry after {retry_after}s. "
-                        f"Current limiter: {LASTFM_REQUESTS_PER_SECOND} req/s, consider reducing concurrency."
-                    )
-                    return None, retry_after
-                if resp.status == 403:
-                    # Last.fm's error page names no HTTP status for any error
-                    # code, so a 403 is not proof of error 17: read the body.
-                    # Only error 17 (the profile went private after the
-                    # preflight) is a privacy verdict, and retrying cannot help.
-                    error_number = await _error_number(resp)
-                    if error_number == "17":
-                        logging.error("Profile went private on Last.fm during a job")
-                        raise PrivateProfileError()
-                    # Any other 403 (10 invalid key, 26 suspended key, an
-                    # unknown body) is our access failing, not the listener's
-                    # privacy: log the status and number, never the body, and
-                    # take the unavailable path (retried, then the page drops).
-                    logging.error(
-                        f"Last.fm refused page {page}: HTTP 403, "
-                        f"error number {error_number}"
-                    )
-                    return None, None
-                if resp.status == 404:
-                    # User not found
-                    logging.error("User not found on Last.fm during a job")
-                    raise UserNotFoundError()
-                if resp.status != 200:
-                    body = await resp.text(errors="replace")
-                    # Status, size and type only: a recenttracks body carries
-                    # the listener's track, artist and album names.
-                    logging.warning(
-                        f"❌ Unexpected Last.fm status {resp.status} on page {page}: "
-                        f"{len(body.encode('utf-8'))} bytes, "
-                        f"content type {resp.content_type}"
-                    )
-                    return None, None
-                # Only the parse is guarded: an HTML page served as 200
-                # (ContentTypeError) or a malformed body (JSONDecodeError, a
-                # ValueError). Anything else propagates to retry_with_semaphore,
-                # which retries it and logs it under its own class rather than
-                # calling every failure invalid JSON (F-MAS-4).
-                try:
-                    data = await resp.json()
-                except (aiohttp.ContentTypeError, ValueError):
-                    body = await resp.text(errors="replace")
-                    logging.error(
-                        f"❌ Invalid JSON from Last.fm page {page}: "
-                        f"{len(body.encode('utf-8'))} bytes, "
-                        f"content type {resp.content_type}"
-                    )
-                    return None, None
-                # A page that is not well-formed (an error payload served as a
-                # 200, a body without @attr.totalPages) is treated like a
-                # non-200 response: retried, and dropped if it stays bad. It
-                # is never cached, so a bad 200 is not replayed to every retry
-                # for an hour.
-                if isinstance(data, dict) and str(data.get("error")) == "17":
-                    raise PrivateProfileError()
-                _normalise_track_list(data)
-                if not _is_well_formed_page(data):
-                    logging.warning(
-                        f"Malformed Last.fm page {page}: {_page_defect(data)}"
-                    )
-                    return None, None
-                set_cached_response(url, data, params)
-                return data, None
+        logging.debug(f"Requesting Last.fm page {page}")
+        answer = await _call_lastfm(session, method, params)
+        _normalise_track_list(answer.body)
+        outcome = _classify(answer, _is_well_formed_page)
+        if outcome == "ok":
+            # Only a well-formed page is cached, so a bad 200 is not
+            # replayed to every retry for an hour.
+            if not answer.from_cache:
+                _cache_answer(method, params, answer.body)
+            return answer.body, None
+        if outcome == "private":
+            logging.error("Profile went private on Last.fm during a job")
+            raise PrivateProfileError()
+        if outcome == "missing" and answer.status == 404:
+            logging.error("User not found on Last.fm during a job")
+            raise UserNotFoundError()
+        wait = (
+            parse_retry_after(answer.retry_after) if outcome == "rate_limited" else None
+        )
+        _log_page_answer(page, answer, outcome, wait)
+        if outcome == "refused":
+            raise ProviderError("lastfm", "refused")
+        return None, wait
 
     return await retry_with_semaphore(
         fetch_once,
@@ -301,8 +344,9 @@ async def fetch_recent_tracks_page_async(
         extract_result=lambda t: t[0],
         default=None,
         backoff=lambda a: min(0.25 * (a + 1), 1.0),
-        reraise=(UserNotFoundError, PrivateProfileError),
+        reraise=(UserNotFoundError, PrivateProfileError, ProviderError),
         error_label=f"lastfm.page {page}",
+        failure=_page_one_failure if page == 1 else None,
     )
 
 
@@ -494,7 +538,8 @@ async def fetch_scrobbles(username, window: Window, progress_cb=None) -> Scrobbl
     pages_received)`` is passed to the page fan-out untouched.
 
     Raises the typed failures the page layer raises (``UserNotFoundError``,
-    ``PrivateProfileError``) and, when page 1 never answered,
+    ``PrivateProfileError``, ``ProviderError`` refused or rate limited) and,
+    when page 1 never answered,
     ``ProviderError("lastfm", "unavailable")``. A total failure is an exception,
     never a status value. Partial data is a value, not an exception: see
     ``ScrobbleFetch.summary``. No message names the user or any page content.

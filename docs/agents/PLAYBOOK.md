@@ -239,80 +239,82 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
-### 2026-12-05 - Cancel superseded PR runs and report every checks failure
+### 2026-12-05 - Drop per-loop limiters whose event loop has closed
 
-Side task, no batch tag, branch `ci/s4a-quick-wins` (plan
-`docs/superpowers/plans/2026-12-04-s4a-ci-quick-wins.md`, Task 1, landed as
-`8a7763e7`): `.github/workflows/test.yml` gains a workflow-level
-`concurrency` group keyed by pull request number for `pull_request` events
-and by run id otherwise, with `cancel-in-progress` only for pull requests,
-so a newer push cancels the superseded run and a run on `main` is never
-cancelled or queued. The four `checks` steps after "Run pre-commit checks"
-run under `if: ${{ !cancelled() }}`, so a lint failure no longer hides the
-test results; `quality-gate` keeps `if: always()`.
-`tests/test_ci_workflows.py` pins the group keys, the pull-request-only
-cancel, the guard on every step after pre-commit, and that the aggregator
-still runs after a cancel. Plan Task 1 boxes ticked; acceptance (a) and (b)
-wait on the pull request's CI.
+Side task, no batch tag, branch `fix/s1-lastfm-call-path` (Codex P2 on
+PR #307, landed as `c3c4623f`): aiolimiter 1.2.1 stores the running loop on
+each limiter, so the four weak-keyed per-loop limiter tables in
+`scrobblescope/utils.py` never released a closed loop. Measured before the
+fix: 50 short-lived loops that each acquired the Last.fm limiter left 50
+entries. Before S1 this leaked one limiter per job loop; S1's throttled
+prechecks run on a fresh loop each, so every uncached username check added
+one. The tables are now plain dicts and `_get_loop_limiter` drops entries
+whose loop is closed before each lookup, under the existing lock; the
+cross-thread throttles are unchanged. `tests/services/test_lastfm_service.py`
+pins that closed loops are dropped while open loops, running or not, keep
+their limiter. The `get_lastfm_limiter` docstring no longer claims the
+weak keys released anything.
 
-Deviations: none.
+Deviations: a change to `scrobblescope/utils.py` code beyond S1's docstring
+edit, taken because S1 made the leak grow with every validation.
 
-Validation: `pytest -q` -- **3174 passed** (3169 plus the five new cases in
-`tests/test_ci_workflows.py`; the landing gate-runner runs the scoped gates).
+Validation: `pytest -q` -- **3136 passed** (3135 plus one case; the landing
+gate-runner runs the scoped gates).
 
-### 2026-12-05 - Plan the S4a CI quick wins
+### 2026-12-05 - Send every Last.fm call through one throttled path
 
-Side task, no batch tag, branch `ci/s4a-quick-wins` (work order
-`docs/superpowers/specs/2026-12-04-backlog-assessment-design.md`, card S4a):
-adds the reviewed plan
-`docs/superpowers/plans/2026-12-04-s4a-ci-quick-wins.md`. One task: a
-PR-only `concurrency` group with `cancel-in-progress`, so a newer push to a
-pull request cancels its superseded run, and `if: ${{ !cancelled() }}` on the
-`checks` steps after pre-commit, so one run reports every failure; the
-`quality-gate` aggregator is unchanged. Docs only; the plan is the branch's
-first commit.
+Side task, no batch tag, branch `fix/s1-lastfm-call-path` (plan
+`docs/superpowers/plans/2026-12-04-s1-lastfm-call-path.md`, Task 2, landed as
+`a28dd8d5`; closes #294): `scrobblescope/lastfm.py` builds every request in
+`_lastfm_request` and sends every uncached one through `_call_lastfm` under
+`get_lastfm_limiter()`, so the prechecks are throttled with the jobs; a
+cache hit takes no limiter and is never stored again. The body's error
+number decides the outcome before the HTTP status: 33, 10 and 26 are a
+refusal (`lastfm_refused`, not retried), 29 and HTTP 429 are rate
+limiting (a page-1 exhaustion ends the job as `lastfm_rate_limited`; the
+prechecks never wait on `Retry-After`), and an unexpected number logs at
+ERROR with the status and the number, never the key or the username. The
+`get_lastfm_limiter` docstring says the 10/s default is a measured
+instantaneous cap and that nothing enforces the ToS five-minute average.
+`tests/services/test_lastfm_service.py` and `tests/test_lastfm_job_results.py`
+pin the outcome tables. Plan Task 2 boxes ticked.
 
-Deviations: none.
+Deviations: none beyond those the task review accepted (two tests merged
+into the answer matrix, one renamed).
 
-Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
-was not re-run, docs only).
+Validation: `pytest -q` -- **3221 passed** (3185 plus 36 cases; the landing
+gate-runner runs the scoped gates).
 
-### 2026-12-05 - Close the findings mirror, add issue forms and Dependabot
+### 2026-12-05 - Map every precheck verdict in every route
 
-Side task, no batch tag, branch `chore/s0-housekeeping` (plan
-`docs/superpowers/plans/2026-12-04-s0-housekeeping.md`, Task 1, landed as
-`7732e9cf`): `AGENTS.md`, `docs/agents/issue-tracker.md` and
-`docs/agents/global-rules.md` now say the GitHub `finding` issues are all
-closed, each linking its F-ID record, instead of calling them a frozen
-snapshot. `.github/ISSUE_TEMPLATE/` gains bug and feature forms (the bug
-form warns against pasting keys and asks for no username) and a `config.yml`
-that keeps blank issues explicit. `.github/dependabot.yml` updates the
-workflow actions monthly with `chore(deps)` commit subjects; pip stays on
-Dependabot security updates, which the owner turns on in settings. A
-Dependabot pull request meets CI's path filter like any other; until S3
-exempts bot pull requests the owner adds one commit with a side-task entry
-to each (owner ruling). Plan Task 1 boxes ticked.
+Side task, no batch tag, branch `fix/s1-lastfm-call-path` (plan
+`docs/superpowers/plans/2026-12-04-s1-lastfm-call-path.md`, Task 3, landed as
+`df9daf2f`; plan boxes and the pin moved in `e45c56a3`, whose message
+promised this entry): `/validate_user` (`routes/api.py`), the album form
+(`routes/album_flow.py`) and the heatmap start (`routes/heatmap_flow.py`)
+now name `PUBLIC`, `MISSING`, `PRIVATE` and `REFUSED` and answer any other
+verdict with the retryable 503, so a verdict a route does not know can no
+longer reach "valid", "private" or an admitted job. `REFUSED` answers a 503
+with the `lastfm_refused` message, not retryable, and starts nothing.
+README, DEPLOY and `.env.example` say the key owner needs Last.fm Pro while
+visitors use free accounts. `tests/test_precheck_routes.py` gains the two
+refused rows on each route and a stand-in-verdict test; its existing rows
+are unchanged.
 
-Deviations: none.
+Deviations: the entry lands one commit after the bookkeeping it describes.
 
-Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; no test
-reads a changed file, so the suite was not re-run).
+Validation: `pytest -q` -- **3185 passed** (3176 plus nine route cases; the
+landing gate-runner runs the scoped gates).
 
-### 2026-12-05 - Plan the S0 housekeeping
+### 2026-12-05 - Pin the unavailable verdict and fix the precheck docstring
 
-Side task, no batch tag, branch `chore/s0-housekeeping` (work order
-`docs/superpowers/specs/2026-12-04-backlog-assessment-design.md`, card S0):
-adds the reviewed plan
-`docs/superpowers/plans/2026-12-04-s0-housekeeping.md`. The 40 open
-`finding` issues and the five `[aw]` issues are already closed, each finding
-with a link to its F-ID record. One task remains: the live rules say the
-issue mirror is closed, the repository gains bug and feature issue forms, and
-Dependabot keeps the workflow actions current monthly. Until S3 exempts bot
-pull requests, the owner adds one commit with a side-task entry to each
-Dependabot pull request (owner ruling). Docs only; the plan is the branch's
-first commit.
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
-was not re-run, docs only).
+Side task, no batch tag, branch `fix/s1-lastfm-call-path` (plan
+`docs/superpowers/plans/2026-12-04-s1-lastfm-call-path.md`, Task 1 review
+fix round 1): the `check_lastfm_user` docstring now says a refused
+`ProviderError` gives `REFUSED` and every other lookup failure gives
+`UNAVAILABLE`. `tests/test_precheck.py` gains one row sending
+`ProviderError("lastfm", "unavailable")` through the pre-check (green at
+BASE, red when "unavailable" is read as refused) and drops a tautological
+enum assert. The review's Minor about pinning the `log_failure` call is
+not fixed, by controller ruling (it would be a mock-call-only test).
+Validation: `pytest -q` -- **3176 passed** (the `[test_count]` pin).

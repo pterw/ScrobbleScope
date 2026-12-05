@@ -6,7 +6,6 @@ import sys
 import threading
 import time
 from collections.abc import Sequence
-from weakref import WeakKeyDictionary
 
 import aiohttp
 from aiolimiter import AsyncLimiter
@@ -27,11 +26,13 @@ REQUEST_CACHE = {}  # Cache for API responses
 _cache_lock = threading.Lock()  # Guards all REQUEST_CACHE read/write/cleanup ops
 
 # Rate limiters are scoped per running event loop.
-# AsyncLimiter instances cannot be safely reused across loops.
-_LASTFM_LIMITERS = WeakKeyDictionary()
-_SPOTIFY_LIMITERS = WeakKeyDictionary()
-_DEEZER_LIMITERS = WeakKeyDictionary()
-_MUSICBRAINZ_LIMITERS = WeakKeyDictionary()
+# AsyncLimiter instances cannot be safely reused across loops. Plain dicts:
+# an AsyncLimiter holds its loop strongly, so weak keys would never die;
+# _get_loop_limiter drops closed loops' entries instead.
+_LASTFM_LIMITERS = {}
+_SPOTIFY_LIMITERS = {}
+_DEEZER_LIMITERS = {}
+_MUSICBRAINZ_LIMITERS = {}
 _LIMITER_LOCK = threading.Lock()
 
 
@@ -97,6 +98,8 @@ def _get_loop_limiter(cache, rate, period):
     """Return a loop-scoped AsyncLimiter, creating one if it doesn't exist yet."""
     loop = asyncio.get_running_loop()
     with _LIMITER_LOCK:
+        for closed in [key for key in cache if key.is_closed()]:
+            del cache[closed]
         limiter = cache.get(loop)
         if limiter is None:
             limiter = AsyncLimiter(rate, period)
@@ -126,12 +129,18 @@ async def _sleep_retry_after(retry_after, jitter, attempt):
 def get_lastfm_limiter():
     """Return a throttled rate limiter for Last.fm API calls.
 
-    Official limit: 5 requests/second per IP (averaged over 5 minutes).
-    Runtime value comes from LASTFM_REQUESTS_PER_SECOND.
-    Source: https://www.last.fm/api/tos
+    The default, LASTFM_REQUESTS_PER_SECOND = 10, is an instantaneous cap
+    chosen by measured tuning (CHANGELOG_2026-01-04, AUDIT_2026-02-11). The
+    ToS figure (https://www.last.fm/api/tos) is 5 requests/second averaged
+    over five minutes, and nothing here enforces that average: sustained,
+    10/s is 3,000 requests in five minutes against 1,500.
 
     Returns a _ThrottledLimiter that enforces a global cross-thread rate
     cap via _LASTFM_THROTTLE, then delegates to a per-loop AsyncLimiter.
+    _LASTFM_LIMITERS is keyed by loop; a closed loop's entry, such as a
+    precheck's fresh loop (run_async_in_thread), is dropped on the next
+    call for that table, not at close. The cross-thread _LASTFM_THROTTLE
+    is what the prechecks share with the jobs.
     """
     loop_limiter = _get_loop_limiter(_LASTFM_LIMITERS, LASTFM_REQUESTS_PER_SECOND, 1)
     return _ThrottledLimiter(_LASTFM_THROTTLE, loop_limiter)

@@ -29,6 +29,13 @@ ERROR_CODES = {
         "retryable": True,
         "message": "Last.fm rate limit reached. Please try again in a few minutes.",
     },
+    # Last.fm refused the API key itself (errors 10, 26, 33). Not retryable:
+    # nothing the listener does changes it.
+    "lastfm_refused": {
+        "source": "lastfm",
+        "retryable": False,
+        "message": "ScrobbleScope's access to Last.fm is being refused on the site's side. This is not a problem with your Last.fm account.",
+    },
     "user_not_found": {
         "source": "lastfm",
         "retryable": False,
@@ -96,8 +103,9 @@ class PrivateProfileError(ClassifiedError):
 
 
 class ProviderError(ClassifiedError):
-    """A provider that could not be read: ``kind`` is ``unavailable`` or ``rate_limited``.
+    """A provider that could not be read: ``kind`` is ``unavailable``, ``rate_limited`` or ``refused``.
 
+    ``refused`` is used by Last.fm only, for errors 10, 26 and 33.
     ``source`` is the provider (``spotify``, ``deezer``, ``musicbrainz``, ...).
     A provider with no ``ERROR_CODES`` entry (Deezer, MusicBrainz) never fails
     a job: its callers catch this and degrade. Spotify's callers catch it too:

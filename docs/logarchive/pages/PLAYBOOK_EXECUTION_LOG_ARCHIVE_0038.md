@@ -1,6 +1,63 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0038
 
+### 2026-12-05 - Plan the S4a CI quick wins
+
+Side task, no batch tag, branch `ci/s4a-quick-wins` (work order
+`docs/superpowers/specs/2026-12-04-backlog-assessment-design.md`, card S4a):
+adds the reviewed plan
+`docs/superpowers/plans/2026-12-04-s4a-ci-quick-wins.md`. One task: a
+PR-only `concurrency` group with `cancel-in-progress`, so a newer push to a
+pull request cancels its superseded run, and `if: ${{ !cancelled() }}` on the
+`checks` steps after pre-commit, so one run reports every failure; the
+`quality-gate` aggregator is unchanged. Docs only; the plan is the branch's
+first commit.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
+was not re-run, docs only).
+
+### 2026-12-05 - Close the findings mirror, add issue forms and Dependabot
+
+Side task, no batch tag, branch `chore/s0-housekeeping` (plan
+`docs/superpowers/plans/2026-12-04-s0-housekeeping.md`, Task 1, landed as
+`7732e9cf`): `AGENTS.md`, `docs/agents/issue-tracker.md` and
+`docs/agents/global-rules.md` now say the GitHub `finding` issues are all
+closed, each linking its F-ID record, instead of calling them a frozen
+snapshot. `.github/ISSUE_TEMPLATE/` gains bug and feature forms (the bug
+form warns against pasting keys and asks for no username) and a `config.yml`
+that keeps blank issues explicit. `.github/dependabot.yml` updates the
+workflow actions monthly with `chore(deps)` commit subjects; pip stays on
+Dependabot security updates, which the owner turns on in settings. A
+Dependabot pull request meets CI's path filter like any other; until S3
+exempts bot pull requests the owner adds one commit with a side-task entry
+to each (owner ruling). Plan Task 1 boxes ticked.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; no test
+reads a changed file, so the suite was not re-run).
+
+### 2026-12-05 - Plan the S0 housekeeping
+
+Side task, no batch tag, branch `chore/s0-housekeeping` (work order
+`docs/superpowers/specs/2026-12-04-backlog-assessment-design.md`, card S0):
+adds the reviewed plan
+`docs/superpowers/plans/2026-12-04-s0-housekeeping.md`. The 40 open
+`finding` issues and the five `[aw]` issues are already closed, each finding
+with a link to its F-ID record. One task remains: the live rules say the
+issue mirror is closed, the repository gains bug and feature issue forms, and
+Dependabot keeps the workflow actions current monthly. Until S3 exempts bot
+pull requests, the owner adds one commit with a side-task entry to each
+Dependabot pull request (owner ruling). Docs only; the plan is the branch's
+first commit.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
+was not re-run, docs only).
+
 ### 2026-12-05 - Sync clean execution-log archive from gemini/s6-templates-frontend (S6b)
 
 Side task, no batch tag, branch `gemini/s6-routes-requests` (Codex review stack sync): merged clean execution-log archive from `gemini/s6-templates-frontend` and reconciled the non-current Section 4 entries without code or test edits.

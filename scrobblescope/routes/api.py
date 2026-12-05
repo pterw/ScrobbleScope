@@ -32,20 +32,22 @@ def validate_user():
         return jsonify({"valid": False, "message": "Username is too long."}), 400
 
     check = precheck.check_lastfm_user(username)
-    if check.verdict is precheck.Verdict.UNAVAILABLE:
-        return (
-            jsonify({"valid": False, "message": precheck.UNAVAILABLE_MESSAGE}),
-            503,
-        )
+    if check.verdict is precheck.Verdict.PUBLIC:
+        payload = {"valid": True, "message": "Username found."}
+        if check.registered_year:
+            payload["registered_year"] = check.registered_year
+        return jsonify(payload)
     if check.verdict is precheck.Verdict.PRIVATE:
         return jsonify({"valid": False, "message": _routes._PRIVATE_PROFILE_MESSAGE})
     if check.verdict is precheck.Verdict.MISSING:
         return jsonify({"valid": False, "message": "Username not found on Last.fm."})
-
-    payload = {"valid": True, "message": "Username found."}
-    if check.registered_year:
-        payload["registered_year"] = check.registered_year
-    return jsonify(payload)
+    if check.verdict is precheck.Verdict.REFUSED:
+        return jsonify({"valid": False, "message": precheck.REFUSED_MESSAGE}), 503
+    # UNAVAILABLE, and any verdict added later, fails closed and retryably.
+    return (
+        jsonify({"valid": False, "message": precheck.UNAVAILABLE_MESSAGE}),
+        503,
+    )
 
 
 @bp.route("/csrf-token", methods=["GET"])

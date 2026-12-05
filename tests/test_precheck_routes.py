@@ -7,19 +7,28 @@ route once it uses the pre-check).
 """
 
 import asyncio
+import enum
 import html
 import time
 from unittest.mock import patch
 
 import pytest
 
+from scrobblescope.errors import ProviderError
 from scrobblescope.routes import _PRIVATE_PROFILE_MESSAGE
+from scrobblescope.routes.precheck import (
+    REFUSED_MESSAGE,
+    UNAVAILABLE_MESSAGE,
+    UserCheck,
+    Verdict,
+)
 from tests.helpers import VALID_FORM_DATA
 
 ROUTES = ("album", "heatmap", "validate")
 KNOWN = {"exists": True, "registered_year": 2016}
 GHOST = {"exists": False, "registered_year": None}
 DOWN = RuntimeError("down")
+REFUSED = ProviderError("lastfm", "refused")
 
 #: answer name -> (existence lookup, privacy lookup, what the listener is told)
 ANSWERS = {
@@ -28,6 +37,8 @@ ANSWERS = {
     "private": (KNOWN, False, "private"),
     "outage-on-existence": (DOWN, True, "unavailable"),
     "outage-on-privacy": (KNOWN, DOWN, "unavailable"),
+    "refused-on-existence": (REFUSED, True, "refused"),
+    "refused-on-privacy": (KNOWN, REFUSED, "refused"),
 }
 
 
@@ -55,6 +66,8 @@ def _outcome(route, response):
         text = response.get_data(as_text=True)
         if response.status_code == 503 and "Validation service unavailable" in text:
             return "unavailable"
+        if response.status_code == 503 and REFUSED_MESSAGE in html.unescape(text):
+            return "refused"
         if "was not found on Last.fm" in text:
             return "not_found"
         if html.escape(_PRIVATE_PROFILE_MESSAGE) in text:
@@ -64,13 +77,23 @@ def _outcome(route, response):
     if route == "heatmap":
         if response.status_code == 202:
             return "accepted"
-        if response.status_code == 503:
+        if response.status_code == 503 and body.get("retryable") is True:
             return "unavailable"
+        if (
+            response.status_code == 503
+            and body.get("error_code") == "lastfm_refused"
+            and body.get("retryable") is False
+        ):
+            return "refused"
+        if response.status_code == 503:
+            return f"unclassified {response.status_code}"
         return {"user_not_found": "not_found", "private_profile": "private"}.get(
             body.get("error_code"), f"unclassified {response.status_code}"
         )
     if response.status_code == 503:
-        return "unavailable"
+        return {UNAVAILABLE_MESSAGE: "unavailable", REFUSED_MESSAGE: "refused"}.get(
+            body["message"], f"unclassified {response.status_code}"
+        )
     if body["valid"]:
         return "accepted"
     if "not found" in body["message"]:
@@ -86,11 +109,17 @@ def test_every_route_reads_the_last_fm_answer_the_same_way(
     client, fresh_job_store, route, answer
 ):
     """
+    GIVEN one Last.fm answer from the existence and privacy lookups
+    WHEN the album form, the heatmap start or the blur check asks
+    THEN each tells the listener the same thing, and only an accepted album or
+    heatmap request starts a job.
+
     Mutation: ask for privacy before existence (the "missing" row then calls
     the privacy mock), or let an outage through in any route (the outage rows
     then report "accepted").
     """
     exists, public, expected = ANSWERS[answer]
+    assert REFUSED_MESSAGE != UNAVAILABLE_MESSAGE
     with (
         patch("scrobblescope.routes._check_user_exists", **_kwargs(exists)),
         patch(
@@ -101,10 +130,45 @@ def test_every_route_reads_the_last_fm_answer_the_same_way(
         response = _call(client, route)
 
     assert _outcome(route, response) == expected
-    if answer in ("missing", "outage-on-existence"):
+    if answer in ("missing", "outage-on-existence", "refused-on-existence"):
         privacy.assert_not_called()
     starts_a_job = expected == "accepted" and route != "validate"
     assert (len(fresh_job_store.ids()) == 1) is starts_a_job
+
+
+class _StandIn(enum.Enum):
+    """A verdict no route has a branch for."""
+
+    LATER = "later"
+
+
+@pytest.mark.parametrize("route", ROUTES)
+def test_a_verdict_no_route_knows_is_refused_retryably_and_starts_nothing(
+    client, fresh_job_store, route
+):
+    """
+    GIVEN the pre-check answers a verdict that none of the routes names
+    WHEN the album form, the heatmap start or the blur check asks
+    THEN each answers the retryable "unavailable" 503 and starts no job: a new
+    verdict fails closed, never "valid", "private" or an admitted job.
+
+    Mutation: let validate's final branch answer `valid: True` and its row
+    reports "accepted".
+    """
+    stand_in = _StandIn.LATER
+    assert stand_in.value not in {v.value for v in Verdict}
+    with (
+        patch(
+            "scrobblescope.routes.precheck.check_lastfm_user",
+            return_value=UserCheck(stand_in, registered_year=2016),
+        ),
+        patch("scrobblescope.routes.start_job_thread") as mock_start,
+    ):
+        response = _call(client, route)
+
+    assert _outcome(route, response) == "unavailable"
+    mock_start.assert_not_called()
+    assert fresh_job_store.ids() == []
 
 
 @pytest.mark.parametrize("route", ROUTES)

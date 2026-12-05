@@ -13,6 +13,9 @@ fly logs
 fly apps open
 ```
 
+The owner of the account behind `LASTFM_API_KEY` needs an active Last.fm Pro
+subscription (since 2026-12-01), while visitors use free Last.fm accounts.
+
 ## MusicBrainz contact
 
 `MUSICBRAINZ_CONTACT` enables original-release-year corrections. **It is not a

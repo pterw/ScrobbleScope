@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import json
 import logging
 from datetime import UTC, date, datetime
@@ -26,7 +27,21 @@ from scrobblescope.plays import Window
 from tests.helpers import NoopAsyncContext, make_response_context
 
 
+@pytest.fixture
+def precheck_isolation():
+    """Keep a precheck off the real throttle and the shared request cache."""
+    with (
+        patch(
+            "scrobblescope.lastfm.get_lastfm_limiter", return_value=NoopAsyncContext()
+        ),
+        patch("scrobblescope.lastfm.get_cached_response", return_value=None),
+        patch("scrobblescope.lastfm.set_cached_response"),
+    ):
+        yield
+
+
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("precheck_isolation")
 async def test_check_user_exists_success():
     """
     GIVEN a username that exists
@@ -50,6 +65,7 @@ async def test_check_user_exists_success():
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("precheck_isolation")
 async def test_check_user_does_not_exist():
     """
     GIVEN a username that does NOT exist
@@ -67,6 +83,7 @@ async def test_check_user_does_not_exist():
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("precheck_isolation")
 async def test_check_profile_is_public_rejects_lastfm_private_profile():
     """Last.fm error 17 means a profile hides its recent listening history."""
     with patch("aiohttp.ClientSession.get") as mock_get:
@@ -83,6 +100,7 @@ async def test_check_profile_is_public_rejects_lastfm_private_profile():
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("precheck_isolation")
 async def test_check_profile_is_public_allows_empty_public_history():
     """A public account remains eligible even when it has no scrobbles yet."""
     with patch("aiohttp.ClientSession.get") as mock_get:
@@ -97,17 +115,30 @@ async def test_check_profile_is_public_allows_empty_public_history():
 
 
 @pytest.mark.asyncio
-async def test_fetch_recent_tracks_page_retries_429_then_succeeds():
+@pytest.mark.parametrize(
+    ("status", "headers", "body", "expected_wait"),
+    [
+        (429, {"Retry-After": "2"}, None, 2),
+        (200, {"Retry-After": "30"}, {"error": 29, "message": "Slow down"}, 1),
+    ],
+    ids=["http-429-with-retry-after", "error-29-in-a-200-body"],
+)
+async def test_fetch_recent_tracks_page_retries_429_then_succeeds(
+    status, headers, body, expected_wait
+):
     """
-    GIVEN Last.fm page fetch receives a 429 then a 200 response
+    GIVEN a page fetch rate limited once (HTTP 429, or error 29 in a 200
+    body whose Retry-After header is ignored), then a good page
     WHEN fetch_recent_tracks_page_async runs
-    THEN it should retry once and return the successful payload.
+    THEN it waits the 429's Retry-After (the 1 s default for error 29, as
+    Retry-After is read only on a 429), retries once and returns the page.
     """
     session = MagicMock()
 
     resp_429 = AsyncMock()
-    resp_429.status = 429
-    resp_429.headers = {"Retry-After": "1"}
+    resp_429.status = status
+    resp_429.headers = headers
+    resp_429.json = AsyncMock(return_value=body)
 
     payload = {"recenttracks": {"track": [], "@attr": {"totalPages": "1"}}}
     resp_200 = AsyncMock()
@@ -132,13 +163,15 @@ async def test_fetch_recent_tracks_page_retries_429_then_succeeds():
 
     assert result == payload
     assert session.get.call_count == 2
-    assert mock_sleep.await_count >= 1
+    # The page's back-off is 0.25 s, never the rate-limit wait.
+    mock_sleep.assert_awaited_once_with(expected_wait)
 
 
 def _page_fetch_with_json_error(session, json_error):
     """Point *session* at one 200 response whose ``json()`` raises *json_error*."""
     resp = AsyncMock()
     resp.status = 200
+    resp.content_type = "text/html"
     resp.json = AsyncMock(side_effect=json_error)
     resp.text = AsyncMock(return_value="<html>maintenance</html>")
     session.get.return_value = make_response_context(resp)
@@ -157,7 +190,8 @@ async def test_fetch_recent_tracks_page_reports_an_unparseable_body(json_error, 
     """
     GIVEN Last.fm answers 200 with a body that is not JSON
     WHEN fetch_recent_tracks_page_async runs
-    THEN the page is given up as invalid JSON, with the body's opening quoted.
+    THEN the page is given up as invalid JSON, logged with the status and
+    content type and no body text.
     """
     session = MagicMock()
     _page_fetch_with_json_error(session, json_error)
@@ -167,15 +201,15 @@ async def test_fetch_recent_tracks_page_reports_an_unparseable_body(json_error, 
         patch(
             "scrobblescope.lastfm.get_lastfm_limiter", return_value=NoopAsyncContext()
         ),
-        caplog.at_level(logging.ERROR),
+        caplog.at_level(logging.WARNING),
     ):
         result = await fetch_recent_tracks_page_async(
             session, "flounder14", 1, 2, page=1, retries=1
         )
 
     assert result is None
-    assert "Invalid JSON from Last.fm page 1" in caplog.text
-    assert "bytes" in caplog.text
+    assert "Invalid JSON from Last.fm page 1: HTTP 200" in caplog.text
+    assert "content type text/html" in caplog.text
     assert "maintenance" not in caplog.text
 
 
@@ -184,12 +218,13 @@ async def test_fetch_recent_tracks_page_unexpected_status_logs_no_body(caplog):
     """
     GIVEN Last.fm answers 500 with a body naming a listener's track and artist
     WHEN fetch_recent_tracks_page_async runs
-    THEN the warning carries status, size and type, never the body.
+    THEN the warning carries the status and content type, never the body.
     """
     session = MagicMock()
     resp = AsyncMock()
     resp.status = 500
     resp.content_type = "application/json"
+    resp.json = AsyncMock(return_value={"track": "Zqxv Song", "artist": "Wjkl Band"})
     resp.text = AsyncMock(return_value='{"track": "Zqxv Song", "artist": "Wjkl Band"}')
     session.get.return_value = make_response_context(resp)
 
@@ -205,8 +240,8 @@ async def test_fetch_recent_tracks_page_unexpected_status_logs_no_body(caplog):
             session, "flounder14", 1, 2, page=1, retries=1
         )
 
-    assert "Unexpected Last.fm status 500" in caplog.text
-    assert "application/json" in caplog.text
+    assert "Unexpected Last.fm status 500 on page 1: HTTP 500" in caplog.text
+    assert "content type application/json" in caplog.text
     assert "Zqxv" not in caplog.text
     assert "Wjkl" not in caplog.text
 
@@ -216,8 +251,9 @@ async def test_fetch_recent_tracks_page_does_not_call_other_failures_invalid_jso
     caplog,
 ):
     """
-    GIVEN reading the body fails for a reason that is not a parse failure
-    WHEN fetch_recent_tracks_page_async runs
+    GIVEN reading a later page's body fails for a reason that is not a parse
+    failure
+    WHEN fetch_recent_tracks_page_async runs for page 2 (no failure factory)
     THEN it is not misreported as invalid JSON: the retry helper reports it
     under its own exception class instead (F-MAS-4 -- a blind catch here
     used to label every failure "Invalid JSON").
@@ -234,12 +270,38 @@ async def test_fetch_recent_tracks_page_does_not_call_other_failures_invalid_jso
         caplog.at_level(logging.ERROR),
     ):
         result = await fetch_recent_tracks_page_async(
-            session, "flounder14", 1, 2, page=1, retries=1
+            session, "flounder14", 1, 2, page=2, retries=1
         )
 
     assert result is None
     assert "Invalid JSON" not in caplog.text
-    assert "Error in lastfm.page 1: RuntimeError" in caplog.text
+    assert "Error in lastfm.page 2: RuntimeError" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_page_one_propagates_a_failure_that_is_not_a_provider_outage():
+    """
+    GIVEN reading page 1's body raises a RuntimeError (not a provider failure)
+    WHEN fetch_recent_tracks_page_async runs for page 1 with retries left
+    THEN the RuntimeError propagates after one request: it is ours, not an
+    outage, so it is neither retried nor turned into None.
+    """
+    session = MagicMock()
+    _page_fetch_with_json_error(session, RuntimeError("connection reset mid-body"))
+
+    with (
+        patch("scrobblescope.lastfm.get_cached_response", return_value=None),
+        patch(
+            "scrobblescope.lastfm.get_lastfm_limiter", return_value=NoopAsyncContext()
+        ),
+        patch("asyncio.sleep", new_callable=AsyncMock),
+    ):
+        with pytest.raises(RuntimeError):
+            await fetch_recent_tracks_page_async(
+                session, "flounder14", 1, 2, page=1, retries=3
+            )
+
+    assert session.get.call_count == 1
 
 
 @pytest.mark.asyncio
@@ -268,19 +330,19 @@ async def test_fetch_recent_tracks_page_404_raises_user_not_found():
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("precheck_isolation")
 async def test_check_user_exists_missing_registration_data():
     """
-    GIVEN a 200 OK response with an empty body (no user/registered keys)
+    GIVEN a 200 OK response carrying a user with no registration data
     WHEN check_user_exists is called
     THEN it should return exists=True with registered_year=None.
 
-    Covers the missing-key fallback path now inlined inside check_user_exists
-    (previously tested via _extract_registered_year in test_domain.py).
+    A body with no user at all is unavailable: see the precheck matrix.
     """
     with patch("aiohttp.ClientSession.get") as mock_get:
         mock_response = AsyncMock()
         mock_response.status = 200
-        mock_response.json.return_value = {}
+        mock_response.json.return_value = {"user": {}}
         mock_get.return_value.__aenter__.return_value = mock_response
 
         result = await check_user_exists("sparse_user")
@@ -289,6 +351,7 @@ async def test_check_user_exists_missing_registration_data():
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("precheck_isolation")
 async def test_check_user_exists_propagates_transient_failure():
     """
     GIVEN a transient failure while checking user existence (timeout, rate
@@ -305,27 +368,204 @@ async def test_check_user_exists_propagates_transient_failure():
             await check_user_exists("some_user")
 
 
-@pytest.mark.asyncio
-async def test_check_user_exists_rejects_non_404_error_status():
-    """
-    GIVEN Last.fm answers with an error status other than 404 (429 rate
-    limit, 500, etc.)
-    WHEN check_user_exists is called
-    THEN it must not report exists=True; the caller cannot tell that answer
-    apart from a genuinely verified account.
-    """
-    with patch("aiohttp.ClientSession.get") as mock_get:
-        mock_response = AsyncMock()
-        mock_response.status = 429
-        # raise_for_status is synchronous on aiohttp.ClientResponse; AsyncMock
-        # would otherwise auto-mock it as async and swallow the side effect.
-        mock_response.raise_for_status = MagicMock(
-            side_effect=Exception("429 Too Many Requests")
-        )
-        mock_get.return_value.__aenter__.return_value = mock_response
+_LISTENER = "Zqlistener42"
+_KEY = "KEYPLACEHOLDER7Q"
 
-        with pytest.raises(Exception, match="429"):
-            await check_user_exists("rate_limited_user")
+# (status, body, expected kind, expected level), shared by both prechecks.
+_PRECHECK_ROWS = [
+    (403, {"error": 33, "message": "Pro only"}, "refused", logging.ERROR),
+    (200, {"error": 33, "message": "Pro only"}, "refused", logging.ERROR),
+    (403, {"error": 10, "message": "Invalid key"}, "refused", logging.ERROR),
+    (200, {"error": 29, "message": "Slow down"}, "rate_limited", logging.WARNING),
+    (503, {"error": 29, "message": "Slow down"}, "rate_limited", logging.WARNING),
+    (403, {"error": 29, "message": "Slow down"}, "rate_limited", logging.WARNING),
+    (429, {"message": "Too many"}, "rate_limited", logging.WARNING),
+    (503, {"message": "Unavailable"}, "unavailable", logging.WARNING),
+    (200, {"error": 2, "message": "No service"}, "unavailable", logging.ERROR),
+    (200, {}, "unavailable", logging.WARNING),
+]
+_PRECHECK_IDS = [
+    "33-in-403",
+    "33-in-200",
+    "10-in-403",
+    "29-in-200",
+    "29-in-503",
+    "29-in-403",
+    "429-no-number",
+    "503",
+    "2-in-200",
+    "200-no-payload",
+]
+
+
+def _precheck_cases():
+    """Every matrix row for each precheck, plus the code the other one owns."""
+    cases = []
+    for name, fn in (
+        ("exists", check_user_exists),
+        ("public", check_profile_is_public),
+    ):
+        for row, row_id in zip(_PRECHECK_ROWS, _PRECHECK_IDS, strict=True):
+            cases.append(pytest.param(fn, *row, id=f"{name}-{row_id}"))
+    cases.append(
+        pytest.param(
+            check_user_exists,
+            403,
+            {"error": 17, "message": "Login required"},
+            "unavailable",
+            logging.ERROR,
+            id="exists-17-is-not-its-code",
+        )
+    )
+    cases.append(
+        pytest.param(
+            check_profile_is_public,
+            200,
+            {"error": 6, "message": "User not found"},
+            "unavailable",
+            logging.ERROR,
+            id="public-6-is-not-its-code",
+        )
+    )
+    return cases
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("check", "status", "body", "kind", "level"), _precheck_cases()
+)
+async def test_a_precheck_reads_the_body_number_before_the_status(
+    check, status, body, kind, level, caplog
+):
+    """
+    GIVEN Last.fm answers a precheck with an error number or a failing status
+    WHEN check_user_exists or check_profile_is_public runs
+    THEN it raises ProviderError of the kind the code table gives (the body
+    number wins over the status), caches nothing, and logs one line at the
+    table's level naming the HTTP status and the number, never the username
+    or the key.
+    """
+    assert _LISTENER != _KEY
+    resp = AsyncMock()
+    resp.status = status
+    resp.headers = {}
+    resp.content_type = "application/json"
+    resp.json.return_value = body
+    resp.raise_for_status = MagicMock()
+    number = body.get("error", "none")
+
+    with (
+        patch("aiohttp.ClientSession.get") as mock_get,
+        patch("scrobblescope.lastfm.LASTFM_API_KEY", _KEY),
+        patch(
+            "scrobblescope.lastfm.get_lastfm_limiter", return_value=NoopAsyncContext()
+        ),
+        patch("scrobblescope.lastfm.get_cached_response", return_value=None),
+        patch("scrobblescope.lastfm.set_cached_response") as mock_set,
+        caplog.at_level(logging.DEBUG),
+    ):
+        mock_get.return_value.__aenter__.return_value = resp
+        with pytest.raises(ProviderError) as excinfo:
+            await check(_LISTENER)
+
+    assert (excinfo.value.source, excinfo.value.kind) == ("lastfm", kind)
+    mock_set.assert_not_called()
+    lines = [r for r in caplog.records if f"HTTP {status}" in r.getMessage()]
+    assert [r.levelno for r in lines] == [level]
+    assert f"error number {number}" in lines[0].getMessage()
+    assert _LISTENER not in caplog.text
+    assert _KEY not in caplog.text
+
+
+class _CountingLimiter:
+    """A limiter that counts how often it is entered."""
+
+    def __init__(self):
+        self.entered = 0
+
+    async def __aenter__(self):
+        self.entered += 1
+
+    async def __aexit__(self, *args):
+        return False
+
+
+async def _precheck_once():
+    return await check_user_exists("someone")
+
+
+async def _page_once():
+    return await fetch_recent_tracks_page_async(
+        MagicMock(), "someone", 1, 2, page=2, retries=1
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("call", "cached", "expected_entries"),
+    [
+        (_precheck_once, None, 1),
+        (_precheck_once, {"user": {"name": "someone"}}, 0),
+        (_page_once, {"recenttracks": {"@attr": {"totalPages": "2"}, "track": []}}, 0),
+    ],
+    ids=["uncached-precheck", "cached-precheck", "cached-page"],
+)
+async def test_only_an_outbound_lastfm_request_takes_the_limiter(
+    call, cached, expected_entries
+):
+    """
+    GIVEN get_lastfm_limiter patched to a counting limiter
+    WHEN an uncached precheck runs, or a precheck or page is a cache hit
+    THEN the uncached request enters the limiter once; a cache hit never does.
+    """
+    limiter = _CountingLimiter()
+    resp = AsyncMock()
+    resp.status = 200
+    resp.json.return_value = {"user": {"name": "someone"}}
+
+    with (
+        patch("aiohttp.ClientSession.get") as mock_get,
+        patch("scrobblescope.lastfm.get_lastfm_limiter", return_value=limiter),
+        patch("scrobblescope.lastfm.get_cached_response", return_value=cached),
+        patch("scrobblescope.lastfm.set_cached_response") as mock_set,
+    ):
+        mock_get.return_value.__aenter__.return_value = resp
+        assert await call()
+
+    assert limiter.entered == expected_entries
+    # A cache hit is never stored again (that would renew its TTL).
+    assert mock_set.called == (cached is None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("check", [check_user_exists, check_profile_is_public])
+async def test_a_precheck_never_sleeps_on_retry_after(check):
+    """
+    GIVEN Last.fm answers a precheck 429 with Retry-After: 30
+    WHEN check_user_exists or check_profile_is_public runs
+    THEN it raises ProviderError("lastfm", "rate_limited") at once, never
+    sleeping (the wait would blow the precheck's time budget).
+    """
+    resp = AsyncMock()
+    resp.status = 429
+    resp.headers = {"Retry-After": "30"}
+    resp.content_type = "application/json"
+    resp.json.return_value = {"message": "Too many"}
+
+    with (
+        patch("aiohttp.ClientSession.get") as mock_get,
+        patch(
+            "scrobblescope.lastfm.get_lastfm_limiter", return_value=NoopAsyncContext()
+        ),
+        patch("scrobblescope.lastfm.get_cached_response", return_value=None),
+        patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep,
+    ):
+        mock_get.return_value.__aenter__.return_value = resp
+        with pytest.raises(ProviderError) as excinfo:
+            await check("someone")
+
+    assert excinfo.value.kind == "rate_limited"
+    mock_sleep.assert_not_awaited()
 
 
 # --- progress_cb tests for fetch_all_recent_tracks_async ---
@@ -815,10 +1055,20 @@ async def test_fetch_all_cancels_sibling_fetches_when_one_page_raises(progress_c
 
 
 def _mock_get_returning(status, body):
-    patcher = patch("aiohttp.ClientSession.get")
-    mock_get = patcher.start()
+    """Answer every precheck GET with *status* and *body*, off the real throttle.
+
+    Returns an ExitStack; the caller closes it.
+    """
+    patcher = contextlib.ExitStack()
+    mock_get = patcher.enter_context(patch("aiohttp.ClientSession.get"))
+    patcher.enter_context(
+        patch(
+            "scrobblescope.lastfm.get_lastfm_limiter", return_value=NoopAsyncContext()
+        )
+    )
     resp = AsyncMock()
     resp.status = status
+    resp.headers = {}
     resp.json.return_value = body
     resp.raise_for_status = MagicMock()
     mock_get.return_value.__aenter__.return_value = resp
@@ -841,7 +1091,7 @@ async def test_check_profile_is_public_never_caches_a_private_verdict():
         ):
             assert await check_profile_is_public("private_user") is False
     finally:
-        patcher.stop()
+        patcher.close()
     mock_set.assert_not_called()
 
 
@@ -850,7 +1100,8 @@ async def test_check_profile_is_public_caches_only_a_well_formed_public_answer()
     """
     GIVEN a public answer, and a 200 body that is not a recenttracks payload
     WHEN check_profile_is_public runs for each
-    THEN only the well-formed one is stored.
+    THEN only the well-formed one is stored; the odd body raises unavailable
+    rather than reading as public.
     """
     public = {"recenttracks": {"track": []}}
     patcher = _mock_get_returning(200, public)
@@ -861,7 +1112,7 @@ async def test_check_profile_is_public_caches_only_a_well_formed_public_answer()
         ):
             assert await check_profile_is_public("public_user") is True
     finally:
-        patcher.stop()
+        patcher.close()
     mock_set.assert_called_once()
     assert mock_set.call_args[0][1] == public
 
@@ -871,9 +1122,11 @@ async def test_check_profile_is_public_caches_only_a_well_formed_public_answer()
             patch("scrobblescope.lastfm.get_cached_response", return_value=None),
             patch("scrobblescope.lastfm.set_cached_response") as mock_set,
         ):
-            assert await check_profile_is_public("odd_user") is True
+            with pytest.raises(ProviderError) as excinfo:
+                await check_profile_is_public("odd_user")
     finally:
-        patcher.stop()
+        patcher.close()
+    assert excinfo.value.kind == "unavailable"
     mock_set.assert_not_called()
 
 
@@ -892,7 +1145,7 @@ async def test_check_user_exists_treats_error_6_in_a_200_body_as_not_found():
         ):
             result = await check_user_exists("ghost")
     finally:
-        patcher.stop()
+        patcher.close()
     assert result == {"exists": False, "registered_year": None}
     mock_set.assert_not_called()
 
@@ -913,7 +1166,7 @@ async def test_check_user_exists_caches_a_genuine_hit():
         ):
             result = await check_user_exists("u")
     finally:
-        patcher.stop()
+        patcher.close()
     assert result["exists"] is True
     mock_set.assert_called_once()
 
@@ -1031,25 +1284,20 @@ async def test_page_fetch_retries_a_malformed_retry_after_instead_of_raising():
 
 
 @pytest.mark.asyncio
-async def test_page_fetch_reads_an_error_body_leniently_and_retries():
+async def test_page_fetch_reads_an_error_body_leniently_and_retries(caplog):
     """
     GIVEN Last.fm answers 500 with a body that is not valid UTF-8
-    WHEN fetch_recent_tracks_page_async reads the body to log its size
-    THEN it decodes with errors="replace" and the fetch is retried, rather
-    than a UnicodeDecodeError ending the job.
+    WHEN fetch_recent_tracks_page_async reads the body
+    THEN the undecodable body is an outage, logged with its status and
+    retried, rather than a UnicodeDecodeError escaping the page read.
     """
+    undecodable = UnicodeDecodeError("utf-8", b"\xff\xfe", 0, 1, "invalid start")
     session = MagicMock()
-    bad_body = MagicMock()
+    bad_body = AsyncMock()
     bad_body.status = 500
     bad_body.content_type = "text/html"
-
-    decoded_with = []
-
-    async def text(errors="strict"):
-        decoded_with.append(errors)
-        return b"\xff\xfe".decode("utf-8", errors=errors)
-
-    bad_body.text = text
+    bad_body.json = AsyncMock(side_effect=undecodable)
+    bad_body.text = AsyncMock(side_effect=undecodable)
     session.get.return_value = make_response_context(bad_body)
 
     with (
@@ -1058,6 +1306,7 @@ async def test_page_fetch_reads_an_error_body_leniently_and_retries():
             "scrobblescope.lastfm.get_lastfm_limiter", return_value=NoopAsyncContext()
         ),
         patch("asyncio.sleep", new_callable=AsyncMock),
+        caplog.at_level(logging.WARNING),
     ):
         page = await fetch_recent_tracks_page_async(
             session, "someone", 1, 2, page=1, retries=2
@@ -1065,51 +1314,59 @@ async def test_page_fetch_reads_an_error_body_leniently_and_retries():
 
     assert page is None
     assert session.get.call_count == 2
-    assert decoded_with == ["replace", "replace"]
+    assert caplog.text.count("Unexpected Last.fm status 500 on page 1") == 2
+    assert "UnicodeDecodeError" not in caplog.text
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("body", "expected_number"),
-    [
-        (
-            {
-                "error": 10,
-                "message": "Invalid API key - You must be granted a valid key",
-            },
-            "10",
-        ),
-        (
-            {
-                "error": 26,
-                "message": "Suspended API key - Access for your account has been suspended",
-            },
-            "26",
-        ),
-        ({"message": "Forbidden"}, "unknown"),
-        (None, "unknown"),
-    ],
-    ids=["invalid_key_10", "suspended_key_26", "unknown_body", "not_json"],
-)
-async def test_page_fetch_403_without_error_17_is_an_outage_not_a_private_profile(
-    body, expected_number, caplog
-):
-    """
-    GIVEN Last.fm answers a job's page fetch with a 403 whose body is not
-    error 17 (an invalid or suspended key, an unknown body, or no JSON)
-    WHEN fetch_recent_tracks_page_async runs
-    THEN it does not raise PrivateProfileError: the page is retried and given
-    up as None (the unavailable path), and the log names the status and the
-    error number but no body text.
-    """
+def _page_session_answering(status, body):
+    """A session whose every GET answers *status*; *body* None is not JSON."""
     session = MagicMock()
     resp = AsyncMock()
-    resp.status = 403
+    resp.status = status
+    resp.headers = {}
+    resp.content_type = "application/json"
+    resp.text = AsyncMock(return_value="")
     if body is None:
         resp.json.side_effect = ValueError("not json")
     else:
         resp.json.return_value = body
     session.get.return_value = make_response_context(resp)
+    return session
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "body", "expected_text", "level"),
+    [
+        (
+            403,
+            {"message": "Forbidden Zq"},
+            "HTTP 403, error number none",
+            logging.ERROR,
+        ),
+        (403, None, "HTTP 403, error number none", logging.ERROR),
+        (503, {"message": "Busy Zq"}, "status 503", logging.WARNING),
+        (
+            200,
+            {"error": 2, "message": "Gone Zq"},
+            "HTTP 200, error number 2",
+            logging.ERROR,
+        ),
+    ],
+    ids=["403-unknown-body", "403-not-json", "503", "2-in-200"],
+)
+async def test_page_fetch_outage_is_retried_and_given_up_as_none(
+    status, body, expected_text, level, caplog
+):
+    """
+    GIVEN Last.fm answers every attempt at a page with an outage: a 403 with
+    no number, a 503, or an unexpected number (2) in a 200
+    WHEN fetch_recent_tracks_page_async runs with three attempts
+    THEN the page is retried and given up as None, and each attempt is
+    logged at the code table's level (ERROR for an unexpected answer,
+    WARNING for a transient one) with the status, never the body text.
+    """
+    session = _page_session_answering(status, body)
 
     with (
         patch("scrobblescope.lastfm.get_cached_response", return_value=None),
@@ -1125,9 +1382,47 @@ async def test_page_fetch_403_without_error_17_is_an_outage_not_a_private_profil
 
     assert result is None
     assert session.get.call_count == 3
-    assert f"HTTP 403, error number {expected_number}" in caplog.text
-    assert "Invalid API key" not in caplog.text
-    assert "Suspended" not in caplog.text
+    lines = [r for r in caplog.records if expected_text in r.getMessage()]
+    assert [r.levelno for r in lines] == [level] * 3
+    assert "Zq" not in caplog.text
+    assert "someone" not in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "number"),
+    [(403, 33), (200, 33), (403, 10), (403, 26)],
+    ids=["33-in-403", "33-in-200", "10-in-403", "26-in-403"],
+)
+async def test_page_fetch_refused_raises_after_one_request(status, number, caplog):
+    """
+    GIVEN Last.fm refuses our access to a page (error 33, 10 or 26)
+    WHEN fetch_recent_tracks_page_async runs with retries left
+    THEN it raises ProviderError("lastfm", "refused") after exactly one
+    request, logged at ERROR with the status and number, never the body.
+    """
+    session = _page_session_answering(status, {"error": number, "message": "No Zq"})
+
+    with (
+        patch("scrobblescope.lastfm.get_cached_response", return_value=None),
+        patch(
+            "scrobblescope.lastfm.get_lastfm_limiter", return_value=NoopAsyncContext()
+        ),
+        patch("asyncio.sleep", new_callable=AsyncMock),
+        caplog.at_level(logging.DEBUG),
+    ):
+        with pytest.raises(ProviderError) as excinfo:
+            await fetch_recent_tracks_page_async(
+                session, "someone", 1, 2, page=2, retries=3
+            )
+
+    assert excinfo.value.kind == "refused"
+    assert classify_exception_to_error_code(excinfo.value) == "lastfm_refused"
+    assert session.get.call_count == 1
+    lines = [r for r in caplog.records if f"HTTP {status}" in r.getMessage()]
+    assert [r.levelno for r in lines] == [logging.ERROR]
+    assert f"error number {number}" in lines[0].getMessage()
+    assert "Zq" not in caplog.text
     assert "someone" not in caplog.text
 
 
@@ -1388,3 +1683,47 @@ async def test_fetch_scrobbles_logs_no_listening_facts(caplog):
         await _scrobbles([page])
 
     assert "Zqxv" not in caplog.text
+
+
+def test_a_closed_event_loop_leaves_no_lastfm_limiter_behind():
+    """GIVEN several short-lived event loops that each acquired the Last.fm limiter
+    and were then closed (as every username precheck's fresh loop is)
+    and one loop that acquired it and is still open but not running
+    WHEN a live loop acquires the limiter twice
+    THEN both acquires use the same per-loop limiter, and _LASTFM_LIMITERS
+    holds only the two open loops' entries
+    """
+    from scrobblescope import utils
+
+    closed_count = 3
+
+    async def acquire_once():
+        limiter = utils.get_lastfm_limiter()
+        async with limiter:
+            pass
+        return limiter._limiter
+
+    saved = dict(utils._LASTFM_LIMITERS)
+    utils._LASTFM_LIMITERS.clear()
+    open_loop = asyncio.new_event_loop()
+    live_loop = asyncio.new_event_loop()
+    try:
+        open_loop.run_until_complete(acquire_once())
+        for _ in range(closed_count):
+            loop = asyncio.new_event_loop()
+            try:
+                loop.run_until_complete(acquire_once())
+            finally:
+                loop.close()
+
+        async def acquire_twice():
+            return await acquire_once(), await acquire_once()
+
+        first, second = live_loop.run_until_complete(acquire_twice())
+        assert first is second
+        assert set(utils._LASTFM_LIMITERS) == {open_loop, live_loop}
+    finally:
+        open_loop.close()
+        live_loop.close()
+        utils._LASTFM_LIMITERS.clear()
+        utils._LASTFM_LIMITERS.update(saved)
