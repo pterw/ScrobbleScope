@@ -211,49 +211,6 @@ def test_release_worker_crash_logs_the_class_only_at_error(caplog):
     _assert_type_only_at_error(caplog, error_fragment="Release-check worker crashed")
 
 
-def test_validate_user_failure_logs_the_class_only_at_error(client, caplog):
-    """
-    GIVEN the Last.fm validation call raises a marker exception
-    WHEN GET /validate_user runs
-    THEN the answer is the retryable 503 and ERROR carries the class only.
-    """
-    with (
-        patch(
-            "scrobblescope.routes.run_async_in_thread",
-            side_effect=RuntimeError(MARKER),
-        ),
-        caplog.at_level(logging.DEBUG),
-    ):
-        response = client.get("/validate_user", query_string={"username": "someone"})
-
-    assert response.status_code >= 500
-    _assert_type_only_at_error(caplog, error_fragment="User existence check failed")
-
-
-def test_album_start_thread_failure_logs_the_class_only_at_error(client, caplog):
-    """
-    GIVEN the job thread cannot be started and its error text is a marker
-    WHEN POST /results_loading runs
-    THEN ERROR carries the class only.
-    """
-    with (
-        patch(
-            "scrobblescope.routes.run_async_in_thread",
-            return_value={"exists": True, "registered_year": None},
-        ),
-        patch("scrobblescope.routes.acquire_job_slot", return_value=True),
-        patch(
-            "scrobblescope.routes.start_job_thread", side_effect=RuntimeError(MARKER)
-        ),
-        caplog.at_level(logging.DEBUG),
-    ):
-        client.post("/results_loading", data=VALID_FORM_DATA)
-
-    _assert_type_only_at_error(
-        caplog, error_fragment="Failed to start background task thread"
-    )
-
-
 def test_heatmap_existence_check_failure_logs_the_class_only_at_error(client, caplog):
     """
     GIVEN the heatmap's user lookup raises a marker exception

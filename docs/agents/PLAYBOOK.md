@@ -239,6 +239,38 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-04 - Tighten logging and failure-logging tests (S6b)
+
+Side task, no batch tag, branch `gemini/s6-logging-privacy`, stacked on
+`docs/backlog-assessment` (S6b Group 08 from the S6a audit of
+`866b4719`): tightened `tests/services/test_api_logging.py` and
+`tests/services/test_failure_logging.py`. Strengthened three false-green
+tests (`test_call_line_for_a_non_lastfm_provider_never_carries_a_method_value`
+now passes `method=`; `test_never_logs_the_query_string_end_to_end` asserts
+the DEBUG trace and INFO summary lines exist;
+`test_run_async_in_thread_error_log_never_carries_the_api_key` enables
+`DEBUG` on the root logger so `RedactingFormatter` actually runs on the
+traceback). Merged four near-duplicate groups into parametrized tests
+(`test_provider_for_host`, `test_lastfm_method_returns_none`,
+`test_summary_span_and_in_calls_arithmetic`,
+`test_redacting_formatter_formats_messages`) and removed two exact
+duplicate route failure-logging tests from
+`tests/services/test_failure_logging.py`
+(`test_validate_user_failure_logs_the_class_only_at_error`, still guarded
+on shared `routes/precheck.py` by
+`test_heatmap_existence_check_failure_logs_the_class_only_at_error` and
+`test_precheck_failure_never_logs_the_listener_name[validate-existence-lookup-raises]`;
+and `test_album_start_thread_failure_logs_the_class_only_at_error`, still
+guarded on shared `routes/admission.py` by
+`test_heatmap_start_thread_failure_logs_the_class_only_at_error`).
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3172 passed** (through `with_browser_lock.py`
+with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
+`pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
+open the next S6b group PR once stacked/base state is ready.
+
 ### 2026-12-04 - Put the pre-merge Gemini audit worktree on a named branch
 
 Side task, no batch tag, branch `docs/backlog-assessment` (Codex review of
@@ -298,22 +330,3 @@ Deviations: none.
 Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
 was not re-run at the landing, docs only; the code phase ran the suites to
 capture output).
-
-### 2026-10-31 - Rewrite the README around how ScrobbleScope is built
-
-Side task, no batch tag, branch `docs/readme-development-rewrite` (plan Task
-4): `README.md` is rewritten from the reviewed facts file and the dated cache
-measurement. It covers the three pipelines, graceful degradation, the cache,
-the Fly.io cost ceiling and the tech stack, and drops the changelog, the
-September section and the roadmap. Four new screenshots are added under
-`docs/images/`. The six older images are no longer referenced but are not
-deleted; the owner decides. Review rulings applied at the landing: the
-Charts row states only how the charts are built, ragged lines are rewrapped
-and the author contacts use the `**Term**: description` form. The plan now
-quotes the owner's "very stale" and says the raw cache figures live in
-`cache-measurement.md`, and its Task 1 to 4 boxes are ticked. Docs only.
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
-was not re-run, docs only).
