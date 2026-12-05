@@ -239,6 +239,43 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Lean template, boundary, and heatmap pure tests (S6b)
+
+Side task, no batch tag, branch `gemini/s6-templates-frontend`, stacked on
+`gemini/s6-orchestrator-pipeline` (S6b Group 04 from the S6a audit of
+`866b4719`): tightened `tests/frontend/test_heatmap_pure_functions.py`,
+`tests/test_module_boundaries.py`, and `tests/test_template_shell.py`
+(`tests/frontend/test_results_ranking_agreement.py`,
+`tests/test_design_snapshot.py`, and `tests/test_requirements_split.py`
+unchanged, 100% keep; 280 -> 263 node IDs, -17). In
+`test_heatmap_pure_functions.py`, narrowed
+`test_export_header_layout_columns` to unparametrized
+`test_export_header_layout_falls_back_to_one_column_when_narrow` (dropping
+duplicate 1280px and 340px cases already guarded by beside/stacked header
+layout tests), removed duplicate `test_a_window_with_no_best_day_shows_no_date`
+(guarded by `a_window_with_no_plays_has_no_best_day`), and removed
+duplicate `test_stream_key_target_walks_from_the_top_down_to_the_last_layer`
+(guarded by `test_stream_key_target_moves_one_step_and_clamps_at_each_edge`).
+In `test_module_boundaries.py`, strengthened
+`test_release_status_strings_are_the_ones_the_browser_compares` to check
+`templates/results.html` wire strings and vocabulary distinctness instead of
+self-referential constant pins. In `test_template_shell.py`, preserved all
+`config/docsync.toml`-pinned `INDEX_TOKENS` checks, strengthened
+`test_every_page_loads_exactly_one_framework_stylesheet` to require Tailwind
+without Bootstrap so duplicate
+`test_each_page_loads_the_framework_its_markup_is_written_for` (-8) could
+be removed, removed the 5 `shell.css` source-text constant-pin tests (-5;
+rendered header geometry and 3:1 divider contrast are gated by
+`frontend_gate.py`), and merged the 2 album-key row rendering tests into
+parametrized `test_results_row_renders_album_key_attribute`.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3094 passed** (through `with_browser_lock.py`
+with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
+`pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
+open the final S6b group PR once CI and Codex review complete.
+
 ### 2026-12-04 - Tighten orchestrator and release-check tests (S6b)
 
 Side task, no batch tag, branch `gemini/s6-orchestrator-pipeline`, stacked
@@ -405,51 +442,6 @@ duplicate `test_batch_lookup_metadata_parses_track_durations` (JSON
 Deviations: none.
 
 Validation: `pytest -q` -- **3132 passed** (through `with_browser_lock.py`
-with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
-`pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
-open the next S6b group PR once CI and Codex review complete.
-
-### 2026-12-04 - Tighten config, utils, retry, worker, jobs, and admission tests (S6b)
-
-Side task, no batch tag, branch `gemini/s6-config-utils-worker-jobs`,
-stacked on `gemini/s6-domain-plays-stats` (S6b Group 02 from the S6a
-audit of `866b4719`): tightened `tests/test_config.py`,
-`tests/test_utils.py`, `tests/test_retry_with_semaphore.py`,
-`tests/test_worker.py`, `tests/test_jobs.py`, and
-`tests/test_admission.py` (`tests/test_idle_exit.py` unchanged, 100%
-keep; 176 -> 165 tests). In `test_config.py`, merged the 4
-`_positive_seconds` valid-input tests into
-`test_positive_seconds_reads_valid_values`. In `test_utils.py`, folded
-`test_format_seconds_mobile_negative_passes_through` into
-`test_format_seconds_mobile` and dropped the redundant `16200` cases in
-`test_format_seconds` and `test_format_seconds_mobile` (same branch as
-`3661`). In `test_retry_with_semaphore.py`, removed duplicate
-`test_respects_retry_after_from_inner` (guarded by
-`test_retry_after_at_cap_sleeps_and_retries`), constant pin
-`test_max_retry_after_default_is_30` (cap behaviour guarded by
-`test_retry_after_above_cap_gives_up_without_sleeping` and
-`test_retry_after_at_cap_sleeps_and_retries`), and the duplicate `("soon", 1)`
-case in `test_parse_retry_after_never_raises`. In `test_worker.py`,
-removed duplicates `test_acquire_job_slot_succeeds_when_capacity_available`
-and `test_acquire_job_slot_fails_when_at_capacity` (guarded by
-`test_release_job_slot_restores_capacity`) and merged
-`test_new_thread_event_loop_selects_loop_by_platform` and
-`test_run_coroutine_handles_run_failure`. In `test_jobs.py`, merged the
-3 missing-job mutator checks into `test_missing_job_mutators_return_false`,
-removed constant pin `test_the_five_bands_tile_the_bar_without_overlap`
-(bands exercised via `test_report_phase_derives_the_percent_from_the_band`),
-and removed duplicate
-`test_fail_internal_error_replaces_results_and_is_not_retryable` (guarded
-by `test_fail_sets_the_classified_fields`,
-`test_fail_replaces_results_with_an_empty_list_and_clears_the_phase`, and
-`test_heatmap_task_classifies_pipeline_crash[unhandled_crash]`). In
-`test_admission.py`, removed duplicate
-`test_a_thread_that_will_not_start_leaves_no_orphan_job` (guarded by
-`test_a_real_thread_start_failure_frees_the_slot_once_and_removes_the_job`).
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3139 passed** (through `with_browser_lock.py`
 with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
 `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
 open the next S6b group PR once CI and Codex review complete.

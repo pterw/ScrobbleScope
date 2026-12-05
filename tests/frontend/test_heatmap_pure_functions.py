@@ -134,15 +134,17 @@ def test_hooks_absent_without_test_mode_flag(js_browser):
     assert hooks is None
 
 
-@pytest.mark.parametrize(
-    ("grid_width", "expected_columns"), [(1280, 4), (340, 2), (150, 1)]
-)
-def test_export_header_layout_columns(js_page, grid_width, expected_columns):
+def test_export_header_layout_falls_back_to_one_column_when_narrow(js_page):
+    """
+    GIVEN an export header rendered at a narrow grid width (150px)
+    WHEN exportHeaderLayout calculates column count for four KPI items
+    THEN it falls back to a single column instead of overlapping columns.
+    """
     columns = js_page.evaluate(
         f"(w) => window.__scrobbleHeatmapTestHooks.exportHeaderLayout({STUB_CTX_JS}, w, {ITEMS_JS}).columns",
-        grid_width,
+        150,
     )
-    assert columns == expected_columns
+    assert columns == 1
 
 
 @pytest.fixture
@@ -691,23 +693,6 @@ def test_the_preview_card_promises_only_figures_the_result_shows(js_page):
     assert labels, "the KPI row rendered no blocks"
     assert [label for label in labels if label not in preview] == []
     assert "longest" not in preview
-
-
-def test_a_window_with_no_best_day_shows_no_date(js_page):
-    """A window with no plays has no best day: the block shows 0 and no date.
-
-    Mutation: format ``best.date`` without the null guard and the block shows
-    'NaN' or the render throws instead of an empty label.
-    """
-    published = {
-        "total_plays": {"value": 0, "population": "p"},
-        "daily_average": {"value": 0, "population": "p"},
-        "best_day": {"value": {"date": None, "count": 0}, "population": "p"},
-        "current_streak": {"value": 0, "population": "p"},
-    }
-    data = {"from_date": "2026-03-01", "to_date": "2026-03-10", "statistics": published}
-    blocks = js_page.evaluate(RENDER_KPIS_JS, data)
-    assert blocks[2] == {"label": "BEST DAY", "value": "0", "sub": ""}
 
 
 # ---------------------------------------------------------------------------
@@ -1342,13 +1327,6 @@ def test_stream_key_target_on_a_one_week_payload_stays_on_week_zero(js_page):
     state = {"week": 0, "position": 0}
     for key in ("ArrowLeft", "ArrowRight", "Home", "End"):
         assert _hook(js_page, "streamKeyTarget", key, state, dims)["week"] == 0
-
-
-def test_stream_key_target_walks_from_the_top_down_to_the_last_layer(js_page):
-    state = {"week": 0, "position": 0}
-    for _ in range(KEY_DIMS["layers"] + 3):
-        state = _hook(js_page, "streamKeyTarget", "ArrowDown", state, KEY_DIMS)
-    assert state["position"] == KEY_DIMS["layers"] - 1
 
 
 @pytest.mark.parametrize(("weeks", "week"), [(53, 26), (10, 9), (1, 0)])
