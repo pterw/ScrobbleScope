@@ -476,8 +476,9 @@ def unmatched_view():
 def _refuse(message, status=200):
     """Re-render the form with *message*.
 
-    Every refusal is a 200 with the reason on the form, except an outage of the
-    Last.fm pre-check, which is a retryable 503: the listener can try again.
+    Every refusal is a 200 with the reason on the form, except two 503s from
+    the Last.fm pre-check: an outage, which is retryable (the listener can try
+    again), and a refusal of ScrobbleScope's key, which is not.
     """
     return render_template("index.html", error=message), status
 
@@ -499,12 +500,15 @@ def results_loading():
     # found", never a verdict about a ghost. A lookup that cannot answer
     # refuses retryably and starts nothing.
     check = precheck.check_lastfm_user(album.username)
-    if check.verdict is precheck.Verdict.UNAVAILABLE:
-        return _refuse(precheck.UNAVAILABLE_MESSAGE, status=503)
     if check.verdict is precheck.Verdict.MISSING:
         return _refuse(precheck.not_found_message(album.username))
     if check.verdict is precheck.Verdict.PRIVATE:
         return _refuse(_routes._PRIVATE_PROFILE_MESSAGE)
+    if check.verdict is precheck.Verdict.REFUSED:
+        return _refuse(precheck.REFUSED_MESSAGE, status=503)
+    if check.verdict is not precheck.Verdict.PUBLIC:
+        # UNAVAILABLE, and any verdict added later, fails closed and retryably.
+        return _refuse(precheck.UNAVAILABLE_MESSAGE, status=503)
 
     # The registration-year comparison is the one optional step: an account
     # whose registration year Last.fm did not report is simply not compared.

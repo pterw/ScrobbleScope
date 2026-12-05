@@ -60,25 +60,15 @@ def _validate_heatmap_user(username):
     """Return a JSON validation error, or None for an existing public user.
 
     The answer is the shared pre-check's (``routes/precheck.py``); this maps
-    it to the heatmap's JSON. A lookup or privacy outage is a retryable 503
-    that reserves no worker slot and leaves this browser's saved heatmap job
-    alone.
+    it to the heatmap's JSON. A refusal of ScrobbleScope's key is a 503 that
+    is not retryable; a lookup or privacy outage, and any verdict this route
+    does not name, is a retryable 503. No refusal reserves a worker slot or
+    touches this browser's saved heatmap job.
     """
     check = precheck.check_lastfm_user(username)
 
     if check.verdict is precheck.Verdict.PUBLIC:
         return None
-    if check.verdict is precheck.Verdict.UNAVAILABLE:
-        return (
-            jsonify(
-                {
-                    "error": True,
-                    "message": precheck.UNAVAILABLE_MESSAGE,
-                    "retryable": True,
-                }
-            ),
-            503,
-        )
     if check.verdict is precheck.Verdict.MISSING:
         return (
             jsonify(
@@ -91,16 +81,40 @@ def _validate_heatmap_user(username):
             ),
             404,
         )
+    if check.verdict is precheck.Verdict.PRIVATE:
+        return (
+            jsonify(
+                {
+                    "error": True,
+                    "error_code": "private_profile",
+                    "message": _routes._PRIVATE_PROFILE_MESSAGE,
+                    "retryable": False,
+                }
+            ),
+            403,
+        )
+    if check.verdict is precheck.Verdict.REFUSED:
+        return (
+            jsonify(
+                {
+                    "error": True,
+                    "error_code": "lastfm_refused",
+                    "message": precheck.REFUSED_MESSAGE,
+                    "retryable": False,
+                }
+            ),
+            503,
+        )
+    # UNAVAILABLE, and any verdict added later, fails closed and retryably.
     return (
         jsonify(
             {
                 "error": True,
-                "error_code": "private_profile",
-                "message": _routes._PRIVATE_PROFILE_MESSAGE,
-                "retryable": False,
+                "message": precheck.UNAVAILABLE_MESSAGE,
+                "retryable": True,
             }
         ),
-        403,
+        503,
     )
 
 

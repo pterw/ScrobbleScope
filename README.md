@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-Last updated: 2026-10-31
+Last updated: 2026-12-05
 
 <p align="center"><strong>Your Last.fm listening habits, visualized.</strong></p>
 
@@ -253,7 +253,9 @@ running.
 ### Prerequisites
 
 - Python 3.13 and Git.
-- A [Last.fm API key](https://www.last.fm/api/account/create).
+- A [Last.fm API key](https://www.last.fm/api/account/create). Since
+  2026-12-01 the key's owner needs an active Last.fm Pro subscription, while
+  visitors use free Last.fm accounts.
 - A [Spotify Developer app](https://developer.spotify.com/dashboard) for album
   and artist enrichment. Deezer needs no key; its terms permit non-commercial
   use only.
