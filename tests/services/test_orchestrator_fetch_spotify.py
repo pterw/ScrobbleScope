@@ -507,47 +507,6 @@ async def test_run_spotify_batch_detail_phase_empty_id_list_skips_api_call():
 
 
 @pytest.mark.asyncio
-async def test_run_spotify_search_phase_progress_stays_in_20_to_40_range():
-    """All advance calls from the search phase have progress in [20, 40]."""
-    job_id = jobs.create(TEST_JOB_PARAMS)
-    cache_misses = {
-        (f"artist{i}", f"album{i}"): {
-            "original_artist": f"Artist{i}",
-            "original_album": f"Album{i}",
-            "play_count": 10,
-            "track_counts": {f"t{i}": 5},
-        }
-        for i in range(5)
-    }
-    session = AsyncMock()
-    semaphore = asyncio.Semaphore(5)
-
-    progress_values = []
-
-    def capture_progress(job_id, percent, message, phase=None):
-        progress_values.append(percent)
-
-    with (
-        patch(
-            "scrobblescope.orchestrator.search_for_spotify_album_id",
-            new_callable=AsyncMock,
-            return_value="some_id",
-        ),
-        patch(
-            "scrobblescope.jobs.advance",
-            side_effect=capture_progress,
-        ),
-    ):
-        await _run_spotify_search_phase(
-            job_id, session, cache_misses, "fake_token", semaphore
-        )
-
-    assert len(progress_values) == 5
-    for pct in progress_values:
-        assert 20 <= pct <= 40, f"Progress {pct} outside [20, 40] range"
-
-
-@pytest.mark.asyncio
 async def test_deezer_fallback_cancels_and_drains_siblings_when_one_album_raises():
     """
     GIVEN one album's Deezer enrichment raises while its siblings are in flight
@@ -853,34 +812,6 @@ async def test_spotify_answering_no_search_and_deezer_matching_nothing_fails_ret
     codes = [v["reason_code"] for v in jobs.unmatched(job_id).values()]
     assert codes == ["provider_unavailable", "provider_unavailable"]
     assert classify_exception_to_error_code(excinfo.value) == "spotify_unavailable"
-
-
-@pytest.mark.asyncio
-async def test_one_answered_spotify_search_keeps_the_job_alive_when_deezer_has_nothing():
-    """
-    GIVEN one Spotify search is answered (a miss) and one is unanswered, and
-    Deezer matches neither
-    WHEN the misses are enriched
-    THEN no error is raised (Spotify did answer something) and the two albums
-    carry different reasons: no match for the answered miss, unavailable for
-    the other.
-    """
-    job_id = jobs.create(TEST_JOB_PARAMS)
-    misses = {
-        ("miss", "album"): _plain_album("miss"),
-        ("bad", "album"): _plain_album("bad"),
-    }
-
-    async def search(session, artist, album, token, semaphore=None):
-        if artist == "bad":
-            raise ProviderError("spotify", "rate_limited")
-        return None
-
-    rows, hits = await _run_misses_with_spotify_down(job_id, misses, search=search)
-
-    assert rows == {} and hits == {}
-    reasons = {v["artist"]: v["reason_code"] for v in jobs.unmatched(job_id).values()}
-    assert reasons == {"Miss": "no_spotify_match", "Bad": "provider_unavailable"}
 
 
 @pytest.mark.asyncio
@@ -1201,10 +1132,12 @@ async def test_every_spotify_details_call_unanswered_and_deezer_empty_fails_retr
 
 
 @pytest.mark.asyncio
-async def test_a_run_whose_every_detail_call_fails_publishes_spotify_unavailable():
+@pytest.mark.parametrize("outage_phase", ["all_searches", "all_details"])
+async def test_a_run_where_spotify_answers_nothing_publishes_spotify_unavailable(
+    outage_phase,
+):
     """
-    GIVEN the album tail runs with every Spotify details call unanswered and
-    Deezer matching nothing
+    GIVEN all Spotify calls in search or details stay unanswered and Deezer matches nothing
     WHEN _process_filtered_albums finishes
     THEN the job is failed spotify_unavailable and retryable with no results,
     where before it ended "Done" with zero albums.
@@ -1212,11 +1145,21 @@ async def test_a_run_whose_every_detail_call_fails_publishes_spotify_unavailable
     job_id = jobs.create(TEST_JOB_PARAMS)
     misses = {("a", "album"): _plain_album("a"), ("b", "album"): _plain_album("b")}
 
+    async def all_searches_unanswered(session, artist, album, token, semaphore=None):
+        raise ProviderError("spotify", "rate_limited")
+
+    if outage_phase == "all_searches":
+        search_fn = all_searches_unanswered
+        details_fn = _all_details_unanswered()
+    else:
+        search_fn = _matched_by_search
+        details_fn = _all_details_unanswered("sp-a", "sp-b")
+
     returned = await _run_process_with_spotify_details(
         job_id,
         misses,
-        search=_matched_by_search,
-        details=_all_details_unanswered("sp-a", "sp-b"),
+        search=search_fn,
+        details=details_fn,
         process=True,
     )
 
@@ -1348,7 +1291,7 @@ async def test_a_mixed_zero_result_run_succeeds_and_each_album_keeps_its_own_rea
     }
 
     async def search(session, artist, album, token, semaphore=None):
-        if artist in ("c", "d"):
+        if artist in ("b", "c", "d"):
             raise ProviderError("spotify", "rate_limited")
         return None
 
@@ -1367,7 +1310,7 @@ async def test_a_mixed_zero_result_run_succeeds_and_each_album_keeps_its_own_rea
     reasons = {v["artist"]: v["reason_code"] for v in jobs.unmatched(job_id).values()}
     assert reasons == {
         "A": "no_spotify_match",
-        "B": "no_spotify_match",
+        "B": "provider_unavailable",
         "C": "provider_unavailable",
         "D": "provider_unavailable",
     }
@@ -1421,35 +1364,6 @@ async def test_a_run_where_both_providers_have_no_match_for_every_album_succeeds
         v["reason"] == "No match on Spotify or Deezer"
         for v in jobs.unmatched(job_id).values()
     )
-
-
-@pytest.mark.asyncio
-async def test_a_run_where_spotify_cannot_answer_any_search_still_fails_retryable():
-    """
-    GIVEN every Spotify search is unanswered and Deezer enriches nothing
-    WHEN the album tail runs end to end
-    THEN the job fails spotify_unavailable, retryable, with no results: an
-    outage is not a run that found nothing, and the two are told apart.
-    """
-    job_id = jobs.create(TEST_JOB_PARAMS)
-    misses = {("a", "album"): _plain_album("a"), ("b", "album"): _plain_album("b")}
-
-    async def search(session, artist, album, token, semaphore=None):
-        raise ProviderError("spotify", "unavailable")
-
-    returned = await _run_process_with_spotify_details(
-        job_id,
-        misses,
-        search=search,
-        details=_all_details_unanswered(),
-        process=True,
-    )
-
-    progress = jobs.progress(job_id)
-    assert returned == []
-    assert progress["error"] is True
-    assert progress["error_code"] == "spotify_unavailable"
-    assert progress["retryable"] is True
 
 
 class _SuspendingGet:

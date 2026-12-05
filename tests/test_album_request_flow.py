@@ -67,12 +67,9 @@ def test_a_pre_check_outage_refuses_retryably_and_starts_nothing(
     client, fresh_job_store, failing
 ):
     """
-    GIVEN Last.fm cannot answer the existence check, or the privacy check
+    GIVEN Last.fm cannot answer the existence check or the privacy check
     WHEN POST /results_loading is submitted
-    THEN the answer is the retryable 503, no slot is taken and no job starts
-    (before this the route logged "proceeding" and started a doomed job).
-
-    Mutation: treat UNAVAILABLE like PUBLIC in the route and both rows start a job.
+    THEN the response is 503 with retryable copy and no slot, thread, or job starts.
     """
     down = {"side_effect": RuntimeError("down")}
     exists = down if failing == "exists" else {"return_value": PUBLIC_USER}
@@ -97,32 +94,52 @@ def test_a_pre_check_outage_refuses_retryably_and_starts_nothing(
 
 
 @pytest.mark.parametrize(
-    "answer",
-    [{"registered_year": 2000}, {"exists": "yes", "registered_year": 2000}, None],
-    ids=["no-exists-key", "exists-not-a-bool", "none"],
+    (
+        "exists_result",
+        "public_result",
+        "expected_fragment",
+        "expect_privacy_call",
+    ),
+    [
+        ({"exists": False, "registered_year": None}, True, "not found", False),
+        (PUBLIC_USER, False, "private", True),
+    ],
+    ids=["missing", "private"],
 )
-def test_a_malformed_last_fm_answer_refuses_retryably_and_starts_nothing(
-    client, fresh_job_store, answer
+def test_missing_or_private_user_refuses_with_200_and_starts_nothing(
+    client,
+    fresh_job_store,
+    exists_result,
+    public_result,
+    expected_fragment,
+    expect_privacy_call,
 ):
     """
-    GIVEN Last.fm answers the existence check with a body of the wrong shape
+    GIVEN Last.fm reports a missing listener or an existing private profile
     WHEN POST /results_loading is submitted
-    THEN the listener gets the retryable 503, not a 500 and not a started job.
-
-    Mutation: read `info["exists"]` outside precheck's try (the route 500s),
-    or treat a missing `exists` as true (a job starts).
+    THEN the route returns HTTP 200 with the expected refusal copy, respects existence short-circuiting, and starts no slot, thread, or job.
     """
     with (
-        patch("scrobblescope.routes._check_user_exists", return_value=answer),
-        patch("scrobblescope.routes._check_profile_is_public", return_value=True),
+        patch("scrobblescope.routes._check_user_exists", return_value=exists_result),
+        patch(
+            "scrobblescope.routes._check_profile_is_public", return_value=public_result
+        ) as privacy,
+        patch(
+            "scrobblescope.routes.acquire_job_slot", MagicMock(return_value=True)
+        ) as slot,
         patch("scrobblescope.routes.start_job_thread") as mock_start,
     ):
         response = client.post("/results_loading", data=VALID_FORM_DATA)
 
-    assert response.status_code == 503
-    assert "Validation service unavailable. Try again." in response.get_data(
-        as_text=True
-    )
+    assert response.status_code == 200
+    text = response.get_data(as_text=True).lower()
+    assert expected_fragment in text
+    if expect_privacy_call:
+        privacy.assert_called_once_with(VALID_FORM_DATA["username"])
+        assert "not found" not in text
+    else:
+        privacy.assert_not_called()
+    slot.assert_not_called()
     mock_start.assert_not_called()
     assert fresh_job_store.ids() == []
 

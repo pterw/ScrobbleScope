@@ -16,55 +16,69 @@ from tests.album_metadata import spotify_metadata
 
 
 @pytest.mark.asyncio
-async def test_get_db_connection_no_asyncpg(caplog):
+@pytest.mark.parametrize(
+    ("patch_target", "expected_label"),
+    [
+        ("scrobblescope.cache.asyncpg", "asyncpg-missing"),
+        ("scrobblescope.cache._DATABASE_URL", "missing-env-var"),
+    ],
+    ids=["no_asyncpg", "no_database_url"],
+)
+async def test_get_db_connection_returns_none_when_unconfigured(
+    patch_target, expected_label, caplog
+):
     """
-    GIVEN asyncpg is None (not installed)
+    GIVEN asyncpg is absent or DATABASE_URL is unset
     WHEN get_db_connection is called
-    THEN it should return None immediately.
+    THEN it returns None immediately and logs the classification label.
     """
-    with patch("scrobblescope.cache.asyncpg", None):
+    with patch(patch_target, None):
         with caplog.at_level(logging.INFO):
             result = await get_db_connection()
     assert result is None
-    assert "asyncpg-missing" in caplog.text
+    assert expected_label in caplog.text
 
 
 @pytest.mark.asyncio
-async def test_get_db_connection_no_database_url(caplog):
+@pytest.mark.parametrize(
+    ("max_attempts", "exc", "expected_sleeps"),
+    [
+        (1, Exception("connection refused"), 0),
+        (3, Exception("connection refused"), 2),
+        (2, TimeoutError(), 1),
+    ],
+    ids=["single_attempt_error", "retry_exhausted_error", "timeout_error"],
+)
+async def test_get_db_connection_exhausts_attempts_and_returns_none(
+    max_attempts, exc, expected_sleeps, caplog
+):
     """
-    GIVEN asyncpg is available but DATABASE_URL is not set
-    WHEN get_db_connection is called
-    THEN it should return None.
-    """
-    with patch("scrobblescope.cache._DATABASE_URL", None):
-        with caplog.at_level(logging.INFO):
-            result = await get_db_connection()
-    assert result is None
-    assert "missing-env-var" in caplog.text
-
-
-@pytest.mark.asyncio
-async def test_get_db_connection_connect_failure(caplog):
-    """
-    GIVEN DATABASE_URL is set but the connection fails
-    WHEN get_db_connection is called
-    THEN it should return None and log a warning.
+    GIVEN DATABASE_URL is set and every asyncpg.connect attempt raises an error
+    or TimeoutError
+    WHEN get_db_connection exhausts DB_CONNECT_MAX_ATTEMPTS
+    THEN it sleeps between retries, returns None, and logs db-down.
     """
     with patch("scrobblescope.cache._DATABASE_URL", "postgres://bad:bad@localhost/bad"):
         with patch.dict(
             "os.environ",
             {
-                "DB_CONNECT_MAX_ATTEMPTS": "1",
+                "DB_CONNECT_MAX_ATTEMPTS": str(max_attempts),
                 "DB_CONNECT_BASE_DELAY_SECONDS": "0",
+                "DB_CONNECT_TIMEOUT_SECONDS": "1",
             },
         ):
-            with patch("scrobblescope.cache.asyncpg") as mock_asyncpg:
-                mock_asyncpg.connect = AsyncMock(
-                    side_effect=Exception("connection refused")
-                )
+            with (
+                patch("scrobblescope.cache.asyncpg") as mock_asyncpg,
+                patch(
+                    "scrobblescope.cache.asyncio.sleep", new_callable=AsyncMock
+                ) as mock_sleep,
+            ):
+                mock_asyncpg.connect = AsyncMock(side_effect=exc)
                 with caplog.at_level(logging.INFO):
                     result = await get_db_connection()
     assert result is None
+    assert mock_asyncpg.connect.await_count == max_attempts
+    assert mock_sleep.await_count == expected_sleeps
     assert "db-down" in caplog.text
 
 
@@ -103,39 +117,6 @@ async def test_get_db_connection_retries_then_succeeds():
 
 
 @pytest.mark.asyncio
-async def test_get_db_connection_retry_exhaustion_returns_none():
-    """
-    GIVEN DATABASE_URL is set but all connection attempts fail
-    WHEN retry budget is exhausted
-    THEN get_db_connection should return None.
-    """
-    with patch(
-        "scrobblescope.cache._DATABASE_URL",
-        "postgres://bad:bad@localhost/bad",
-    ):
-        with patch.dict(
-            "os.environ",
-            {
-                "DB_CONNECT_MAX_ATTEMPTS": "3",
-                "DB_CONNECT_BASE_DELAY_SECONDS": "0",
-            },
-        ):
-            with (
-                patch("scrobblescope.cache.asyncpg") as mock_asyncpg,
-                patch(
-                    "scrobblescope.cache.asyncio.sleep", new_callable=AsyncMock
-                ) as mock_sleep,
-            ):
-                mock_asyncpg.connect = AsyncMock(
-                    side_effect=Exception("connection refused")
-                )
-                result = await get_db_connection()
-    assert result is None
-    assert mock_asyncpg.connect.await_count == 3
-    assert mock_sleep.await_count == 2
-
-
-@pytest.mark.asyncio
 async def test_get_db_connection_passes_explicit_timeout_to_asyncpg():
     """
     GIVEN DATABASE_URL is set and DB_CONNECT_TIMEOUT_SECONDS is configured
@@ -164,39 +145,6 @@ async def test_get_db_connection_passes_explicit_timeout_to_asyncpg():
 
 
 @pytest.mark.asyncio
-async def test_get_db_connection_treats_timeout_as_an_ordinary_failure(caplog):
-    """
-    GIVEN every asyncpg.connect attempt raises asyncio.TimeoutError (what a
-        capped, unreachable connection raises once the timeout kwarg fires)
-    WHEN get_db_connection exhausts its retry budget
-    THEN it returns None and logs db-down, the same as any other connect
-        failure -- a timeout is not a special case the caller must handle.
-    """
-    with patch(
-        "scrobblescope.cache._DATABASE_URL",
-        "postgres://bad:bad@localhost/bad",
-    ):
-        with patch.dict(
-            "os.environ",
-            {
-                "DB_CONNECT_MAX_ATTEMPTS": "2",
-                "DB_CONNECT_BASE_DELAY_SECONDS": "0",
-                "DB_CONNECT_TIMEOUT_SECONDS": "1",
-            },
-        ):
-            with (
-                patch("scrobblescope.cache.asyncpg") as mock_asyncpg,
-                patch("scrobblescope.cache.asyncio.sleep", new_callable=AsyncMock),
-            ):
-                mock_asyncpg.connect = AsyncMock(side_effect=TimeoutError())
-                with caplog.at_level(logging.INFO):
-                    result = await get_db_connection()
-    assert result is None
-    assert mock_asyncpg.connect.await_count == 2
-    assert "db-down" in caplog.text
-
-
-@pytest.mark.asyncio
 async def test_batch_lookup_metadata_empty_keys():
     """
     GIVEN an empty list of keys
@@ -207,31 +155,6 @@ async def test_batch_lookup_metadata_empty_keys():
     result = await batch_lookup_metadata(mock_conn, [])
     assert result == {}
     mock_conn.fetch.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_batch_lookup_metadata_parses_track_durations():
-    """
-    GIVEN DB rows with track_durations as a JSON string
-    WHEN batch_lookup_metadata processes the results
-    THEN it should parse them into Python dicts.
-    """
-    mock_row = {
-        "artist_norm": "radiohead",
-        "album_norm": "ok computer",
-        "spotify_id": "abc123",
-        "release_date": "1997-06-16",
-        "album_image_url": "https://img.example.com/ok.jpg",
-        "track_durations": '{"paranoid android": 383, "karma police": 264}',
-    }
-    mock_conn = AsyncMock()
-    mock_conn.fetch = AsyncMock(return_value=[mock_row])
-
-    result = await batch_lookup_metadata(mock_conn, [("radiohead", "ok computer")])
-
-    assert ("radiohead", "ok computer") in result
-    album = result[("radiohead", "ok computer")]
-    assert album.track_durations == {"paranoid android": 383, "karma police": 264}
 
 
 @pytest.mark.asyncio

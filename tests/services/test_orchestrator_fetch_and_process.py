@@ -354,14 +354,36 @@ async def test_fetch_and_process_sets_spotify_error_from_process_albums():
 
 
 @pytest.mark.asyncio
-async def test_playcount_limit_slices_before_spotify_when_scope_is_all():
+@pytest.mark.parametrize(
+    (
+        "sort_mode",
+        "release_scope",
+        "limit_results",
+        "expected_count",
+        "expected_top_keys",
+    ),
+    [
+        ("playcount", "all", "2", 2, {("artist5", "album5"), ("artist4", "album4")}),
+        ("playcount", "same", "2", 5, None),
+        ("playtime", "same", "2", 5, None),
+        ("playtime", "all", "all", 5, None),
+    ],
+    ids=[
+        "playcount_all_slices",
+        "playcount_scoped_no_slice",
+        "playtime_scoped_no_slice",
+        "playtime_below_cap_no_slice",
+    ],
+)
+async def test_fetch_and_process_preslice_behaviour(
+    sort_mode, release_scope, limit_results, expected_count, expected_top_keys
+):
     """
-    GIVEN filtered_albums has 5 entries, limit_results="2", sort_mode="playcount",
-    and release_scope="all"
-    WHEN _fetch_and_process runs
-    THEN process_albums should receive at most 2 albums (pre-sliced by play_count)
-    because release_scope="all" means no downstream filter can discard albums from
-    the top-N, so the optimisation is safe.
+    GIVEN 5 filtered albums entering _fetch_and_process with differing sort_mode,
+    release_scope, and limit_results
+    WHEN pre-slicing runs before Spotify enrichment
+    THEN only playcount + all-scope requests slice to top-N by play_count;
+    scoped or playtime requests pass all 5 albums unchanged.
     """
     job_id = jobs.create(TEST_JOB_PARAMS)
     filtered = {
@@ -371,7 +393,7 @@ async def test_playcount_limit_slices_before_spotify_when_scope_is_all():
             "original_artist": f"Artist{i}",
             "original_album": f"Album{i}",
         }
-        for i in range(1, 6)  # 5 albums with play_counts 10..50
+        for i in range(1, 6)
     }
 
     with (
@@ -390,160 +412,15 @@ async def test_playcount_limit_slices_before_spotify_when_scope_is_all():
             job_id,
             "testuser",
             2025,
-            "playcount",
-            "all",
-            limit_results="2",
+            sort_mode,
+            release_scope,
+            limit_results=limit_results,
         )
 
     called_albums = mock_process.call_args[0][1]
-    assert len(called_albums) <= 2, (
-        "process_albums should receive at most 2 albums when release_scope='all' "
-        "and limit_results='2': the optimisation is safe with no release filter."
-    )
-    assert ("artist5", "album5") in called_albums
-    assert ("artist4", "album4") in called_albums
-
-
-@pytest.mark.asyncio
-async def test_playcount_limit_not_presliced_with_scoped_release():
-    """
-    GIVEN filtered_albums has 5 entries, limit_results="2", sort_mode="playcount",
-    and release_scope="same" (a release-year filter is active)
-    WHEN _fetch_and_process runs
-    THEN process_albums should receive all 5 albums -- NOT just 2.
-
-    Pre-slicing is unsafe when release_scope != "all": albums ranked #3-#5 by raw
-    play_count might be the only ones matching the release-year filter. Discarding
-    them early would silently return fewer results than exist without any warning.
-    """
-    job_id = jobs.create(TEST_JOB_PARAMS)
-    filtered = {
-        (f"artist{i}", f"album{i}"): {
-            "play_count": i * 10,
-            "track_counts": {f"track{i}": i},
-            "original_artist": f"Artist{i}",
-            "original_album": f"Album{i}",
-        }
-        for i in range(1, 6)  # 5 albums with play_counts 10..50
-    }
-
-    with (
-        patch(
-            "scrobblescope.orchestrator.fetch_top_albums_async",
-            new_callable=AsyncMock,
-            return_value=lastfm_albums(filtered),
-        ),
-        patch(
-            "scrobblescope.orchestrator.process_albums",
-            new_callable=AsyncMock,
-            return_value=[],
-        ) as mock_process,
-    ):
-        await _fetch_and_process(
-            job_id,
-            "testuser",
-            2025,
-            "playcount",
-            "same",
-            limit_results="2",
-        )
-
-    called_albums = mock_process.call_args[0][1]
-    assert len(called_albums) == 5, (
-        "All 5 albums must reach process_albums when release_scope='same': "
-        "the release-year filter inside process_albums may keep albums ranked "
-        "outside the top-2 by raw play_count, so pre-slicing is forbidden."
-    )
-
-
-@pytest.mark.asyncio
-async def test_fetch_and_process_lastfm_phase_callback():
-    """
-    GIVEN _fetch_and_process runs with a simulated Last.fm progress callback
-    WHEN progress_cb is invoked with (23, 102, 23)
-    THEN the job stores the exact lastfm_fetch phase dict,
-    and upon completion, the phase is cleared.
-    """
-    job_id = jobs.create(TEST_JOB_PARAMS)
-    observed_phase = None
-
-    async def fake_fetch(*args, **kwargs):
-        nonlocal observed_phase
-        cb = kwargs.get("progress_cb")
-        if cb:
-            cb(23, 102, 23)
-            observed_phase = jobs.progress(job_id).get("phase")
-        return lastfm_albums()
-
-    with (
-        patch(
-            "scrobblescope.orchestrator.fetch_top_albums_async",
-            side_effect=fake_fetch,
-        ),
-        patch(
-            "scrobblescope.orchestrator.process_albums",
-            new_callable=AsyncMock,
-            return_value=[],
-        ),
-    ):
-        await _fetch_and_process(job_id, "user", 2025, "playcount", "all")
-
-    assert observed_phase == {
-        "key": "lastfm_fetch",
-        "label": "Fetching scrobbles",
-        "unit": "page",
-        "current": 23,
-        "total": 102,
-    }
-    final_progress = jobs.progress(job_id)
-    assert "phase" not in final_progress
-
-
-@pytest.mark.asyncio
-async def test_playtime_limit_does_not_preslice():
-    """
-    GIVEN filtered_albums has 5 entries and limit_results="2" with sort_mode="playtime"
-    WHEN _fetch_and_process runs
-    THEN process_albums should receive all 5 albums because playtime ranking requires
-    Spotify track duration data and cannot be determined before the Spotify fetch.
-    """
-    job_id = jobs.create(TEST_JOB_PARAMS)
-    filtered = {
-        (f"artist{i}", f"album{i}"): {
-            "play_count": i * 10,
-            "track_counts": {f"track{i}": i},
-            "original_artist": f"Artist{i}",
-            "original_album": f"Album{i}",
-        }
-        for i in range(1, 6)  # 5 albums
-    }
-
-    with (
-        patch(
-            "scrobblescope.orchestrator.fetch_top_albums_async",
-            new_callable=AsyncMock,
-            return_value=lastfm_albums(filtered),
-        ),
-        patch(
-            "scrobblescope.orchestrator.process_albums",
-            new_callable=AsyncMock,
-            return_value=[],
-        ) as mock_process,
-    ):
-        await _fetch_and_process(
-            job_id,
-            "testuser",
-            2025,
-            "playtime",
-            "same",
-            limit_results="2",
-        )
-
-    called_albums = mock_process.call_args[0][1]
-    assert len(called_albums) == 5, (
-        "process_albums should receive all albums for playtime sort -- "
-        "pre-slicing is impossible without Spotify track duration data."
-    )
+    assert len(called_albums) == expected_count
+    if expected_top_keys is not None:
+        assert set(called_albums) == expected_top_keys
 
 
 @pytest.mark.asyncio
@@ -596,89 +473,6 @@ async def test_playtime_cap_fires_and_warns_when_album_count_exceeds_limit(caplo
     assert "Playtime album cap applied" in caplog.text
 
 
-@pytest.mark.asyncio
-async def test_playtime_cap_does_not_fire_below_limit():
-    """
-    GIVEN filtered_albums has fewer than _PLAYTIME_ALBUM_CAP entries
-    WHEN _fetch_and_process runs with sort_mode="playtime"
-    THEN process_albums should receive all albums unchanged -- the cap must not
-    interfere with normal-sized requests.
-    """
-    filtered = {
-        (f"artist{i}", f"album{i}"): {
-            "play_count": i * 10,
-            "track_counts": {f"track{i}": i},
-            "original_artist": f"Artist{i}",
-            "original_album": f"Album{i}",
-        }
-        for i in range(1, 6)  # well below the cap
-    }
-    job_id = jobs.create(TEST_JOB_PARAMS)
-
-    with (
-        patch(
-            "scrobblescope.orchestrator.fetch_top_albums_async",
-            new_callable=AsyncMock,
-            return_value=lastfm_albums(filtered),
-        ),
-        patch(
-            "scrobblescope.orchestrator.process_albums",
-            new_callable=AsyncMock,
-            return_value=[],
-        ) as mock_process,
-    ):
-        await _fetch_and_process(job_id, "testuser", 2025, "playtime", "all")
-
-    called_albums = mock_process.call_args[0][1]
-    assert len(called_albums) == 5
-
-
-def test_background_task_runs_single_event_loop():
-    """
-    GIVEN a job ID and valid parameters
-    WHEN background_task is called
-    THEN it should create one event loop, run _fetch_and_process via that loop,
-    and NOT spawn a second thread (Batch 3 regression guard).
-    """
-    job_id = jobs.create(TEST_JOB_PARAMS)
-
-    with (
-        patch(
-            "scrobblescope.orchestrator._fetch_and_process",
-            new_callable=AsyncMock,
-        ) as mock_fp,
-        patch("scrobblescope.orchestrator.release_job_slot") as mock_release,
-    ):
-        background_task(job_id)
-
-        mock_fp.assert_awaited_once()
-        call_args = mock_fp.call_args
-        assert call_args[0][0] == job_id
-        assert call_args[0][1] == "testuser"
-        mock_release.assert_called_once()
-
-
-def test_background_task_releases_slot_on_exception():
-    """
-    GIVEN _fetch_and_process raises an unhandled exception
-    WHEN background_task is called
-    THEN release_job_slot should still be called in the finally block.
-    """
-    job_id = jobs.create(TEST_JOB_PARAMS)
-
-    with (
-        patch(
-            "scrobblescope.orchestrator._fetch_and_process",
-            new_callable=AsyncMock,
-            side_effect=RuntimeError("unhandled crash"),
-        ),
-        patch("scrobblescope.orchestrator.release_job_slot") as mock_release,
-    ):
-        background_task(job_id)
-
-    mock_release.assert_called_once()
-
-
 def test_background_task_releases_slot_when_event_loop_setup_raises():
     """
     GIVEN event loop creation or setup raises an exception
@@ -725,8 +519,9 @@ async def test_fetch_and_process_passes_progress_cb_to_lastfm():
     GIVEN _fetch_and_process is called
     WHEN fetch_top_albums_async invokes progress_cb per page
     THEN the job maps page progress into the 5%-20% range
-    with the phase line "Reading your Last.fm history". The detailed
-    fraction belongs exclusively to the visible `Pages fetched` statistic.
+    with the phase line "Reading your Last.fm history" and clears the phase
+    upon completion. The detailed fraction belongs exclusively to the visible
+    `Pages fetched` statistic.
 
     Arithmetic: pct = 5 + int(15 * pages_done / total_pages)
     For 3 pages: (1,3)->10, (2,3)->15, (3,3)->20.
@@ -800,14 +595,15 @@ async def test_fetch_and_process_passes_progress_cb_to_lastfm():
             "total": 3,
         },
     }
+    assert "phase" not in jobs.progress(job_id)
 
 
 def test_background_task_crash_publishes_internal_error():
     """
     GIVEN _fetch_and_process raises something no inner handler classified
     WHEN background_task runs it
-    THEN the job ends as internal_error, so a polling page stops waiting
-    (F-SWE-5: before this the album backstop only logged).
+    THEN the job ends as internal_error so a polling page stops waiting and
+    the concurrency slot is released once in finally (F-SWE-5).
     """
     job_id = jobs.create(TEST_JOB_PARAMS)
 
@@ -817,10 +613,11 @@ def test_background_task_crash_publishes_internal_error():
             new_callable=AsyncMock,
             side_effect=ZeroDivisionError("ours"),
         ),
-        patch("scrobblescope.orchestrator.release_job_slot"),
+        patch("scrobblescope.orchestrator.release_job_slot") as mock_release,
     ):
         background_task(job_id)
 
+    mock_release.assert_called_once()
     progress = jobs.progress(job_id)
     assert progress["error"] is True
     assert progress["error_code"] == "internal_error"
@@ -831,7 +628,8 @@ def test_background_task_runs_the_pipeline_with_the_job_records_parameters():
     """
     GIVEN a job whose record holds a value in every slot
     WHEN background_task is given only the job id
-    THEN the pipeline is awaited with those values, each in its own slot.
+    THEN the pipeline is awaited with those values, each in its own slot, and
+    the concurrency slot is released once afterward.
 
     Mutation: pass the defaults for min_plays and min_tracks and this fails.
     """
@@ -855,7 +653,7 @@ def test_background_task_runs_the_pipeline_with_the_job_records_parameters():
             "scrobblescope.orchestrator._fetch_and_process",
             new_callable=AsyncMock,
         ) as mock_fp,
-        patch("scrobblescope.orchestrator.release_job_slot"),
+        patch("scrobblescope.orchestrator.release_job_slot") as mock_release,
     ):
         background_task(job_id)
 
@@ -872,6 +670,7 @@ def test_background_task_runs_the_pipeline_with_the_job_records_parameters():
         "25",
         include_unmatched=True,
     )
+    mock_release.assert_called_once()
 
 
 def test_background_task_for_a_vanished_job_runs_nothing_and_frees_its_slot():

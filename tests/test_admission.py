@@ -39,20 +39,6 @@ def test_a_full_house_refuses_and_creates_nothing(fresh_job_store):
     start.assert_not_called()
 
 
-def test_a_thread_that_will_not_start_leaves_no_orphan_job(fresh_job_store):
-    """Mutation: remove the `jobs.delete` in the failure branch and the job stays."""
-    with (
-        patch("scrobblescope.routes.acquire_job_slot", return_value=True),
-        patch(
-            "scrobblescope.routes.start_job_thread", side_effect=OSError("no threads")
-        ),
-    ):
-        result = admit(PARAMS, _target, label="album task")
-
-    assert result is Refused.START_FAILED
-    assert fresh_job_store.ids() == []
-
-
 def test_a_real_thread_start_failure_frees_the_slot_once_and_removes_the_job(
     fresh_job_store,
 ):

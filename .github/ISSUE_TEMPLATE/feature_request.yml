@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest an enhancement or a new feature
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What can you not do today, and why would the change be useful?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behaviour
+      description: What should happen instead? Include any implementation ideas.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Page or view affected
+      description: For example the search form, the album results or the listening heatmap.
+    validations:
+      required: false

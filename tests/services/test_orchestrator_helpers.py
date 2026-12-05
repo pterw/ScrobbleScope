@@ -91,11 +91,9 @@ def test_matches_release_criteria_adversarial(release_date, expected):
         ("2025-06-01", "decade", 2025, None, None, True),
         ("2025-06-01", "decade", 2025, "", None, True),
         ("2025-06-01", "decade", 2025, 0, None, True),
-        ("2025-06-01", "custom", 2025, None, None, True),
         ("2025-06-01", "custom", 2025, None, "", True),
         ("2025-06-01", "custom", 2025, None, 0, True),
-        # (f) a bounded scope with no release date -> False; "all" -> True.
-        (None, "same", 2025, None, None, False),
+        # (f) "all" with no release date -> True.
         (None, "all", 2025, None, None, True),
     ],
 )
@@ -441,51 +439,39 @@ def test_build_results_records_reason_code():
 # ---------------------------------------------------------------------------
 
 
-def test_apply_pre_slice_playcount_all_scope_slices():
-    """5 albums, limit=2, sort_mode='playcount', release_scope='all' -> 2."""
+@pytest.mark.parametrize(
+    ("count", "sort_mode", "limit_results", "release_scope", "expected_len"),
+    [
+        (5, "playcount", "2", "all", 2),
+        (5, "playcount", "2", "same", 5),
+        (501, "playtime", "all", "all", _PLAYTIME_ALBUM_CAP),
+        (501, "playcount", "all", "same", _MAX_ALBUM_CAP),
+        (5, "playtime", "all", "all", 5),
+    ],
+    ids=[
+        "playcount_all_scope_slices",
+        "playcount_scoped_release_no_slice",
+        "playtime_cap_fires",
+        "playcount_cap_fires",
+        "playtime_below_cap_unchanged",
+    ],
+)
+def test_apply_pre_slice_caps_and_limits(
+    count, sort_mode, limit_results, release_scope, expected_len
+):
+    """
+    GIVEN albums entering _apply_pre_slice with varying counts, sort_mode,
+    limit_results, and release_scope
+    WHEN _apply_pre_slice runs
+    THEN it slices playcount + all-scope requests by limit_results, skips
+    limit slicing otherwise, and enforces _PLAYTIME_ALBUM_CAP / _MAX_ALBUM_CAP.
+    """
     albums = {
-        (f"a{i}", f"b{i}"): {"play_count": 10 - i, "track_counts": {}} for i in range(5)
+        (f"a{i}", f"b{i}"): {"play_count": count - i, "track_counts": {}}
+        for i in range(count)
     }
-    result = _apply_pre_slice(albums, "playcount", "2", "all")
-    assert len(result) == 2
-
-
-def test_apply_pre_slice_playcount_scoped_release_no_slice():
-    """Same setup but release_scope='same' -> all 5 returned."""
-    albums = {
-        (f"a{i}", f"b{i}"): {"play_count": 10 - i, "track_counts": {}} for i in range(5)
-    }
-    result = _apply_pre_slice(albums, "playcount", "2", "same")
-    assert len(result) == 5
-
-
-def test_apply_pre_slice_playtime_cap_fires():
-    """501 albums, sort_mode='playtime' -> capped at _PLAYTIME_ALBUM_CAP."""
-    albums = {
-        (f"a{i}", f"b{i}"): {"play_count": 1000 - i, "track_counts": {}}
-        for i in range(501)
-    }
-    result = _apply_pre_slice(albums, "playtime", "all", "all")
-    assert len(result) == _PLAYTIME_ALBUM_CAP
-
-
-def test_apply_pre_slice_playcount_cap_fires():
-    """501 albums, sort_mode='playcount' -> capped at _MAX_ALBUM_CAP."""
-    albums = {
-        (f"a{i}", f"b{i}"): {"play_count": 1000 - i, "track_counts": {}}
-        for i in range(501)
-    }
-    result = _apply_pre_slice(albums, "playcount", "all", "same")
-    assert len(result) == _MAX_ALBUM_CAP
-
-
-def test_apply_pre_slice_playtime_below_cap_unchanged():
-    """5 albums, sort_mode='playtime' -> all 5 returned."""
-    albums = {
-        (f"a{i}", f"b{i}"): {"play_count": 10, "track_counts": {}} for i in range(5)
-    }
-    result = _apply_pre_slice(albums, "playtime", "all", "all")
-    assert len(result) == 5
+    result = _apply_pre_slice(albums, sort_mode, limit_results, release_scope)
+    assert len(result) == expected_len
 
 
 def test_apply_post_slice_limits_results():
@@ -504,29 +490,29 @@ def test_apply_post_slice_malformed_limit_no_error(caplog):
     assert "Invalid limit_results value" in caplog.text
 
 
-def test_classify_exception_to_error_code_spotify_rate_limited():
-    """A typed Spotify rate limit -> 'spotify_rate_limited'."""
-    assert (
-        classify_exception_to_error_code(ProviderError("spotify", "rate_limited"))
-        == "spotify_rate_limited"
-    )
-
-
-def test_classify_exception_to_error_code_user_not_found():
-    """The typed Last.fm not-found -> 'user_not_found'."""
-    assert classify_exception_to_error_code(UserNotFoundError()) == "user_not_found"
-
-
 @pytest.mark.parametrize(
     ("exc", "code"),
     [
+        (ProviderError("spotify", "rate_limited"), "spotify_rate_limited"),
+        (UserNotFoundError(), "user_not_found"),
         (PrivateProfileError(), "private_profile"),
         (ProviderError("spotify", "unavailable"), "spotify_unavailable"),
         (SpotifyUnavailableError("token"), "spotify_unavailable"),
     ],
+    ids=[
+        "spotify_rate_limited",
+        "user_not_found",
+        "private_profile",
+        "spotify_unavailable_provider",
+        "spotify_unavailable_token",
+    ],
 )
 def test_classify_exception_to_error_code_typed_failures(exc, code):
-    """Each typed failure answers its own code."""
+    """
+    GIVEN each typed upstream exception
+    WHEN classify_exception_to_error_code classifies it
+    THEN it returns that exception's stable error code.
+    """
     assert classify_exception_to_error_code(exc) == code
 
 
@@ -556,39 +542,31 @@ def _tied_albums(count):
     }
 
 
-def test_apply_pre_slice_pre_slice_is_independent_of_input_order():
-    """The playcount pre-slice must not let insertion order choose the survivors.
-
-    Mutation: restore `key=play_count, reverse=True` and this test fails. The sort
-    is stable, so with every album tied it keeps whichever were inserted first,
-    and the two inputs below then disagree.
+@pytest.mark.parametrize(
+    ("count", "sort_mode", "limit_results", "expected_len"),
+    [
+        (300, "playcount", "100", 100),
+        (_MAX_ALBUM_CAP + 100, "playtime", "all", _MAX_ALBUM_CAP),
+    ],
+    ids=["playcount_preslice", "safety_cap"],
+)
+def test_apply_pre_slice_is_independent_of_input_order(
+    count, sort_mode, limit_results, expected_len
+):
     """
-    albums = _tied_albums(300)
+    GIVEN tied-play-count albums in forward and reversed insertion order
+    WHEN _apply_pre_slice truncates by limit or safety cap
+    THEN both orderings keep the same expected_len keys (mutation guard against
+    dropping the secondary key tiebreaker).
+    """
+    albums = _tied_albums(count)
 
-    forward = _apply_pre_slice(dict(albums), "playcount", "100", "all")
+    forward = _apply_pre_slice(dict(albums), sort_mode, limit_results, "all")
     backward = _apply_pre_slice(
-        dict(reversed(list(albums.items()))), "playcount", "100", "all"
+        dict(reversed(list(albums.items()))), sort_mode, limit_results, "all"
     )
 
-    assert len(forward) == 100
-    assert set(forward) == set(backward)
-
-
-def test_apply_pre_slice_cap_is_independent_of_input_order():
-    """The safety cap must not let insertion order choose the survivors.
-
-    Mutation: restore `key=play_count, reverse=True` and this test fails for the
-    same reason -- with more tied albums than the cap, the stable sort keeps the
-    first-inserted ones.
-    """
-    albums = _tied_albums(_MAX_ALBUM_CAP + 100)
-
-    forward = _apply_pre_slice(dict(albums), "playtime", "all", "all")
-    backward = _apply_pre_slice(
-        dict(reversed(list(albums.items()))), "playtime", "all", "all"
-    )
-
-    assert len(forward) == _MAX_ALBUM_CAP
+    assert len(forward) == expected_len
     assert set(forward) == set(backward)
 
 

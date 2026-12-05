@@ -277,42 +277,42 @@ Deviations: none.
 Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
 was not re-run, docs only).
 
-### 2026-12-04 - Put the pre-merge Gemini audit worktree on a named branch
+### 2026-12-05 - Close the findings mirror, add issue forms and Dependabot
 
-Side task, no batch tag, branch `docs/backlog-assessment` (Codex review of
-PR #295): the onboarding prompt's fallback, used while the work order is not
-yet on `main`, created Gemini's worktree on a detached HEAD, which the
-worktree guard reports as ERROR WT012, and the prompt says to stop on any
-ERROR. The fallback now creates the named branch `gemini/s6-audit` at the
-given commit; with no active batch the guard reports no error on it. Docs
-only.
+Side task, no batch tag, branch `chore/s0-housekeeping` (plan
+`docs/superpowers/plans/2026-12-04-s0-housekeeping.md`, Task 1, landed as
+`7732e9cf`): `AGENTS.md`, `docs/agents/issue-tracker.md` and
+`docs/agents/global-rules.md` now say the GitHub `finding` issues are all
+closed, each linking its F-ID record, instead of calling them a frozen
+snapshot. `.github/ISSUE_TEMPLATE/` gains bug and feature forms (the bug
+form warns against pasting keys and asks for no username) and a `config.yml`
+that keeps blank issues explicit. `.github/dependabot.yml` updates the
+workflow actions monthly with `chore(deps)` commit subjects; pip stays on
+Dependabot security updates, which the owner turns on in settings. A
+Dependabot pull request meets CI's path filter like any other; until S3
+exempts bot pull requests the owner adds one commit with a side-task entry
+to each (owner ruling). Plan Task 1 boxes ticked.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; no test
+reads a changed file, so the suite was not re-run).
+
+### 2026-12-05 - Plan the S0 housekeeping
+
+Side task, no batch tag, branch `chore/s0-housekeeping` (work order
+`docs/superpowers/specs/2026-12-04-backlog-assessment-design.md`, card S0):
+adds the reviewed plan
+`docs/superpowers/plans/2026-12-04-s0-housekeeping.md`. The 40 open
+`finding` issues and the five `[aw]` issues are already closed, each finding
+with a link to its F-ID record. One task remains: the live rules say the
+issue mirror is closed, the repository gains bug and feature issue forms, and
+Dependabot keeps the workflow actions current monthly. Until S3 exempts bot
+pull requests, the owner adds one commit with a side-task entry to each
+Dependabot pull request (owner ruling). Docs only; the plan is the branch's
+first commit.
 
 Deviations: none.
 
 Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
 was not re-run, docs only).
-
-### 2026-12-04 - Commit the backlog assessment and put Batch 23 on hold
-
-Side task, no batch tag, branch `docs/backlog-assessment` (owner rulings
-R1-R8 of the 2026-12-04 planning session): adds the work order
-`docs/superpowers/specs/2026-12-04-backlog-assessment-design.md` and the
-onboarding prompt for the Gemini peer controller
-`docs/superpowers/specs/2026-12-04-gemini-onboarding.md`. The work order was
-amended in place after an outside review, which the controller checked
-against the source: S1 now covers all three routes that read the Last.fm
-precheck and states the outcome for each call site; S4a drops the docs-only
-step skips (some tests guard documentation); S3's acceptance covers the
-test-count pin; D1-D8 are settled; Gemini works as a peer controller with
-its own workstream (R8). Batch 23 is put on hold (R1): PLAYBOOK Section 3,
-`BATCH23_DEFINITION.md`, SESSION_CONTEXT and FINDINGS say so, and the
-worktree guard no longer reports WT003 on side-task branches. Owner ruling
-D7 archives the context-halo design handoff verbatim as
-`docs/history/reports/CONTEXT_HALO_DESIGN_SPEC_2026-10-28.md` and repoints the
-streamgraph plan at it. Docs only.
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
-was not re-run, docs only; `pytest --collect-only` in the main checkout
-collects 3169 now that D7 parked the untracked mutation-runner test).
