@@ -239,6 +239,27 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Cancel superseded PR runs and report every checks failure
+
+Side task, no batch tag, branch `ci/s4a-quick-wins` (plan
+`docs/superpowers/plans/2026-12-04-s4a-ci-quick-wins.md`, Task 1, landed as
+`8a7763e7`): `.github/workflows/test.yml` gains a workflow-level
+`concurrency` group keyed by pull request number for `pull_request` events
+and by run id otherwise, with `cancel-in-progress` only for pull requests,
+so a newer push cancels the superseded run and a run on `main` is never
+cancelled or queued. The four `checks` steps after "Run pre-commit checks"
+run under `if: ${{ !cancelled() }}`, so a lint failure no longer hides the
+test results; `quality-gate` keeps `if: always()`.
+`tests/test_ci_workflows.py` pins the group keys, the pull-request-only
+cancel, the guard on every step after pre-commit, and that the aggregator
+still runs after a cancel. Plan Task 1 boxes ticked; acceptance (a) and (b)
+wait on the pull request's CI.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3174 passed** (3169 plus the five new cases in
+`tests/test_ci_workflows.py`; the landing gate-runner runs the scoped gates).
+
 ### 2026-12-05 - Plan the S4a CI quick wins
 
 Side task, no batch tag, branch `ci/s4a-quick-wins` (work order
@@ -295,23 +316,3 @@ Deviations: none.
 Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
 was not re-run, docs only; `pytest --collect-only` in the main checkout
 collects 3169 now that D7 parked the untracked mutation-runner test).
-
-### 2026-10-31 - Rewrite DEVELOPMENT as a contributor's guide
-
-Side task, no batch tag, branch `docs/readme-development-rewrite` (plan Task
-5): `DEVELOPMENT.md` is rewritten from 1009 lines to a contributor's guide
-that takes a reader from setup to a passing test run and shows each tracked
-tool running with a short excerpt of its real output. It drops the stale
-history, skills and manual-release claims, keeps the `Frontend asset build`
-and `Frontend browser gate` headings the README links, and states that it
-grants no agent authority. Review rulings applied at the landing: the
-worktree guard text says `WT010` warns on uncommitted or untracked files,
-and the two `DEVELOPMENT.md` descriptions in `docs/AGENT_DOC_MAP.md` now
-match the new page. The other live descriptions in `README.md` were checked
-and still hold. Docs only.
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
-was not re-run at the landing, docs only; the code phase ran the suites to
-capture output).

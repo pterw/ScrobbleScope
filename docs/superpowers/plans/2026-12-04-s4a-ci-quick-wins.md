@@ -87,9 +87,9 @@ skipped job"). Neither mentions concurrency; saying so is S2's choice, not this 
 
 ## Delivery sequence
 
-- [ ] Commit this plan as `docs/superpowers/plans/2026-12-04-s4a-ci-quick-wins.md`, the first commit on
+- [x] Commit this plan as `docs/superpowers/plans/2026-12-04-s4a-ci-quick-wins.md`, the first commit on
   `ci/s4a-quick-wins` (controller).
-- [ ] Task 1: workflow edits and tests (code phase), landed by the controller with the bookkeeping.
+- [x] Task 1: workflow edits and tests (code phase), landed by the controller with the bookkeeping.
 - [ ] Acceptance (a): the pull request's CI on the landed head is green (`quality-gate` success).
 - [ ] Acceptance (b): one cancellation observed in Actions (Task 1, last step).
 
@@ -102,9 +102,9 @@ skipped job"). Neither mentions concurrency; saying so is S2's choice, not this 
 
 This is the only task: the two edits share both files and are each too small for their own review.
 
-- [ ] **Read.** `.github/workflows/test.yml` and `tests/test_ci_workflows.py` whole; `scripts/dev/ci_jobs.py`
+- [x] **Read.** `.github/workflows/test.yml` and `tests/test_ci_workflows.py` whole; `scripts/dev/ci_jobs.py`
   `aggregate` for decision 3.
-- [ ] **Tests first (RED).** Add to `tests/test_ci_workflows.py`, each with a GIVEN / WHEN / THEN docstring:
+- [x] **Tests first (RED).** Add to `tests/test_ci_workflows.py`, each with a GIVEN / WHEN / THEN docstring:
   - A reader for a top-level block (`_top_level_block(text, key)`: the indent-2 lines under `key:` at indent 0,
     failing with an assertion naming the key when absent), built like `_job_lines`; values read with `_value`.
   - `test_concurrency_cancels_only_a_superseded_pull_request_run`, parametrized over `(key, expected)` data read
@@ -140,14 +140,14 @@ This is the only task: the two edits share both files and are each too small for
     (`_steps` returns a dict of name -> lines in file order, per its docstring at BASE.)
   - Run the file against BASE: every new case except the guard fails (no `concurrency` block; no `if` on the
     steps after pre-commit). Keep the command and output.
-- [ ] **Workflow (GREEN).** Add decision 1's block with its comment, and decision 2's `if` lines. Re-run the file
+- [x] **Workflow (GREEN).** Add decision 1's block with its comment, and decision 2's `if` lines. Re-run the file
   to green.
-- [ ] **Bite check.** One temporary edit per decision, each shown failing then undone: `cancel-in-progress: true`;
+- [x] **Bite check.** One temporary edit per decision, each shown failing then undone: `cancel-in-progress: true`;
   the fallback changed to `github.ref`; the `if` removed from "Run Tests with Coverage"; `quality-gate`'s
   `if: always()` changed to `!cancelled()` (the guard's failing proof). No `mutate.py` (no
   `tests/mutants/*.json` edited).
-- [ ] **Pre-commit** on the two files (its `check yaml` hook parses the workflow).
-- [ ] **Landing (controller).** Commit `ci: Cancel superseded pull request runs and report every checks failure`,
+- [x] **Pre-commit** on the two files (its `check yaml` hook parses the workflow).
+- [x] **Landing (controller).** Commit `ci: Cancel superseded pull request runs and report every checks failure`,
   body saying why (a newer push frees the runner instead of finishing a dead run; a lint failure no longer hides
   test results). The side-task entry goes directly after `<!-- DOCSYNC:CURRENT-BATCH-END -->`, untagged, with
   `doc_state_sync.py --fix --test-count N` (N measured), shared files staged by name.
