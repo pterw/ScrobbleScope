@@ -477,14 +477,18 @@ async def test_search_accepts_only_an_exact_artist_and_title_match(
     resp.json = AsyncMock(return_value={"albums": {"items": items}})
     session.get.return_value = make_response_context(resp)
 
-    with patch(
-        "scrobblescope.spotify.get_spotify_limiter", return_value=NoopAsyncContext()
+    with (
+        patch(
+            "scrobblescope.spotify.get_spotify_limiter", return_value=NoopAsyncContext()
+        ),
+        patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep,
     ):
         result = await search_for_spotify_album_id(session, artist, album, "token")
 
     assert result == expected
     assert session.get.call_count == 1
     assert session.get.call_args.kwargs["params"]["limit"] == 5
+    mock_sleep.assert_not_awaited()
 
 
 #: A well-formed Spotify artist ID: exactly 22 base-62 characters.

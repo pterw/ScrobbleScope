@@ -239,6 +239,25 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Cover all-search outage tail and single-answer boundary (S6b)
+
+Side task, no batch tag, branch `gemini/s6-orchestrator-pipeline` (PR #301
+audit follow-up): synced `gemini/s6-providers` (`ef6b9eb8`) and
+strengthened `tests/services/test_orchestrator_fetch_spotify.py` by
+tightening `test_a_mixed_zero_result_run_succeeds_and_each_album_keeps_its_own_reason`
+to the exact one-answered-search boundary (`A` clean, `B`/`C`/`D`
+unanswered) and parametrizing
+`test_a_run_where_spotify_answers_nothing_publishes_spotify_unavailable` over
+both `all_searches` and `all_details` outages.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3114 passed** (`3114` collected via
+`--collect-only`; focused `tests/services/test_orchestrator_fetch_spotify.py`
+ran 38/38 green, full suite in CI); `pre-commit run --all-files` and
+`doc_state_sync.py --check` green. Next: cascade to
+`gemini/s6-templates-frontend`.
+
 ### 2026-12-04 - Tighten orchestrator and release-check tests (S6b)
 
 Side task, no batch tag, branch `gemini/s6-orchestrator-pipeline`, stacked
@@ -304,6 +323,26 @@ with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
 `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
 open the next S6b group PR once CI and Codex review complete.
 
+### 2026-12-05 - Assert zero-sleep Spotify search and AlbumMetadata fields (S6b)
+
+Side task, no batch tag, branch `gemini/s6-providers` (PR #300 audit
+follow-up): synced `gemini/s6-cache-db-repos` (`d4c3c0f9`) and strengthened
+two provider checks. In `tests/services/test_spotify_service.py`, asserted
+`asyncio.sleep` is not awaited on first-try search matches in
+`test_search_accepts_only_an_exact_artist_and_title_match`. In
+`tests/services/test_enrichment.py`, asserted in
+`test_a_deezer_row_keeps_its_id_and_only_uses_a_stored_link` that
+`AlbumMetadata` exposes no listening-fact fields (`play_count`,
+`track_count`, `username`).
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3130 passed** (`3130` collected via `--collect-only`;
+focused `tests/services/test_spotify_service.py` and
+`tests/services/test_enrichment.py` ran 114/114 green, full suite in CI);
+`pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
+cascade to `gemini/s6-orchestrator-pipeline`.
+
 ### 2026-12-04 - Tighten provider service tests (S6b)
 
 Side task, no batch tag, branch `gemini/s6-providers`, stacked on
@@ -345,111 +384,6 @@ pruning on `_token_states` deterministically while strengthening
 Deviations: none.
 
 Validation: `pytest -q` -- **3128 passed** (through `with_browser_lock.py`
-with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
-`pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
-open the next S6b group PR once CI and Codex review complete.
-
-### 2026-12-04 - Tighten cache, DB, and testing script tests (S6b)
-
-Side task, no batch tag, branch `gemini/s6-cache-db-repos`, stacked on
-`gemini/s6-config-utils-worker-jobs` (S6b Group 05 from the S6a audit of
-`866b4719`): tightened `tests/scripts/testing/test_concurrent_users_test.py`,
-`tests/scripts/testing/test_smoke_cache_check.py`,
-`tests/services/test_cache.py`, `tests/test_album_cache_parity.py`,
-`tests/test_cache_schema.py`, `tests/test_init_db.py`, and
-`tests/test_repositories.py` (87 -> 80 node IDs; -7). In
-`test_concurrent_users_test.py`, removed vacuous
-`test_concurrent_result_dataclass_fields` (fields exercised by
-`test_run_thread_records_success` and `test_print_aggregate_counts`),
-removed constant pin `test_build_parser_concurrency_default`, strengthened
-`test_run_thread_records_success` to assert `thread_index`, `http_status`,
-and `final_state`, and strengthened `test_main_launches_correct_thread_count`
-as `test_main_runs_one_thread_and_session_per_worker_and_closes_all` to
-verify Thread target/kwargs, per-worker Sessions, shared Barrier(3), and
-start/join/close calls. In `test_smoke_cache_check.py`, merged the two
-invalid loading-page error checks into
-`test_submit_job_raises_on_invalid_loading_response`, merged the PASS and
-INCONCLUSIVE verdict checks into
-`test_main_reports_verdict_from_repeat_cache_hits`, and removed constant
-pin `test_build_parser_defaults`. In `test_cache.py`, removed duplicate
-`test_a_row_naming_no_provider_album_is_a_cache_miss` (guarded by
-`test_a_stored_row_naming_no_provider_album_is_a_miss_not_an_album`),
-removed wording pin `test_the_remediation_names_the_command_that_fixes_it`
-(`init_db.py` in stale-schema warnings is guarded by
-`test_lookup_reports_a_stale_schema_as_its_own_fault`), merged the Deezer
-and Spotify upsert tests into
-`test_batch_persist_metadata_writes_provider_columns`, and merged the
-stale-schema SQLSTATE checks into
-`test_schema_is_out_of_date_classifies_errors`. In
-`test_album_cache_parity.py`, merged the Spotify and Deezer round-trip
-parity tests into
-`test_provider_album_is_stored_as_album_facts_and_repeat_search_matches_it`,
-merged the no-DB and sleeping-DB tests into
-`test_search_without_live_database_uses_providers_and_flags_cache_off`,
-and removed duplicate
-`test_the_connection_is_closed_once_when_the_search_succeeds` (guarded by
-`test_a_search_costs_one_connection_and_a_fixed_statement_sequence`). In
-`test_cache_schema.py`, consolidated the three `ALTER TABLE spotify_cache`
-migration tests into `test_migrates_spotify_cache_for_multi_provider_rows`.
-In `test_init_db.py`, merged `test_non_transient_error_fails_after_one_attempt`
-and `test_sql_error_line_adds_sqlstate_never_the_message` into
-`test_non_transient_error_fails_fast_without_leaking_message`. In
-`test_repositories.py`, merged the unconfigured-connection tests into
-`test_get_db_connection_returns_none_when_unconfigured`, merged the three
-retry-exhaustion/timeout tests into
-`test_get_db_connection_exhausts_attempts_and_returns_none`, and removed
-duplicate `test_batch_lookup_metadata_parses_track_durations` (JSON
-`track_durations` round-trip guarded by
-`test_what_persist_writes_lookup_reads_back[spotify]`).
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3132 passed** (through `with_browser_lock.py`
-with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
-`pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
-open the next S6b group PR once CI and Codex review complete.
-
-### 2026-12-04 - Tighten config, utils, retry, worker, jobs, and admission tests (S6b)
-
-Side task, no batch tag, branch `gemini/s6-config-utils-worker-jobs`,
-stacked on `gemini/s6-domain-plays-stats` (S6b Group 02 from the S6a
-audit of `866b4719`): tightened `tests/test_config.py`,
-`tests/test_utils.py`, `tests/test_retry_with_semaphore.py`,
-`tests/test_worker.py`, `tests/test_jobs.py`, and
-`tests/test_admission.py` (`tests/test_idle_exit.py` unchanged, 100%
-keep; 176 -> 165 tests). In `test_config.py`, merged the 4
-`_positive_seconds` valid-input tests into
-`test_positive_seconds_reads_valid_values`. In `test_utils.py`, folded
-`test_format_seconds_mobile_negative_passes_through` into
-`test_format_seconds_mobile` and dropped the redundant `16200` cases in
-`test_format_seconds` and `test_format_seconds_mobile` (same branch as
-`3661`). In `test_retry_with_semaphore.py`, removed duplicate
-`test_respects_retry_after_from_inner` (guarded by
-`test_retry_after_at_cap_sleeps_and_retries`), constant pin
-`test_max_retry_after_default_is_30` (cap behaviour guarded by
-`test_retry_after_above_cap_gives_up_without_sleeping` and
-`test_retry_after_at_cap_sleeps_and_retries`), and the duplicate `("soon", 1)`
-case in `test_parse_retry_after_never_raises`. In `test_worker.py`,
-removed duplicates `test_acquire_job_slot_succeeds_when_capacity_available`
-and `test_acquire_job_slot_fails_when_at_capacity` (guarded by
-`test_release_job_slot_restores_capacity`) and merged
-`test_new_thread_event_loop_selects_loop_by_platform` and
-`test_run_coroutine_handles_run_failure`. In `test_jobs.py`, merged the
-3 missing-job mutator checks into `test_missing_job_mutators_return_false`,
-removed constant pin `test_the_five_bands_tile_the_bar_without_overlap`
-(bands exercised via `test_report_phase_derives_the_percent_from_the_band`),
-and removed duplicate
-`test_fail_internal_error_replaces_results_and_is_not_retryable` (guarded
-by `test_fail_sets_the_classified_fields`,
-`test_fail_replaces_results_with_an_empty_list_and_clears_the_phase`, and
-`test_heatmap_task_classifies_pipeline_crash[unhandled_crash]`). In
-`test_admission.py`, removed duplicate
-`test_a_thread_that_will_not_start_leaves_no_orphan_job` (guarded by
-`test_a_real_thread_start_failure_frees_the_slot_once_and_removes_the_job`).
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3139 passed** (through `with_browser_lock.py`
 with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
 `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
 open the next S6b group PR once CI and Codex review complete.

@@ -75,6 +75,24 @@ Validation: `pytest -q` -- **3172 passed** (through `with_browser_lock.py`
 with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
 `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
 open the next S6b group PR once stacked/base state is ready.
+<<<<<<< HEAD
+
+### 2026-12-04 - Put the pre-merge Gemini audit worktree on a named branch
+
+Side task, no batch tag, branch `docs/backlog-assessment` (Codex review of
+PR #295): the onboarding prompt's fallback, used while the work order is not
+yet on `main`, created Gemini's worktree on a detached HEAD, which the
+worktree guard reports as ERROR WT012, and the prompt says to stop on any
+ERROR. The fallback now creates the named branch `gemini/s6-audit` at the
+given commit; with no active batch the guard reports no error on it. Docs
+only.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
+was not re-run, docs only).
+=======
+>>>>>>> gemini/s6-domain-plays-stats
 
 ### 2026-12-04 - Put the pre-merge Gemini audit worktree on a named branch
 

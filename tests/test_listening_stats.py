@@ -133,6 +133,15 @@ def test_the_published_figures_are_the_ones_the_pinned_kpis_show(case):
     assert str(best["count"]) == expected["best_count"]
     assert best_label == expected["best_label"]
     assert str(stats["current_streak"]["value"]) == expected["streak"]
+    assert set(stats) == {
+        "total_plays",
+        "daily_average",
+        "best_day",
+        "current_streak",
+    }
+    assert (
+        len({fact["population"] for fact in stats.values() if fact["population"]}) == 4
+    )
 
 
 class TestAlbumPlayStatistics:
@@ -174,6 +183,10 @@ class TestAlbumPlayStatistics:
         THEN plays_listed totals every row, plays_matched excludes unmatched rows, and both carry non-empty population descriptions.
         """
         stats = album_play_statistics(rows)
+        assert set(stats) == {"plays_listed", "plays_matched"}
         assert stats["plays_listed"]["value"] == expected_listed
         assert stats["plays_matched"]["value"] == expected_matched
+        assert (
+            stats["plays_listed"]["population"] != stats["plays_matched"]["population"]
+        )
         assert all(fact["population"] for fact in stats.values())

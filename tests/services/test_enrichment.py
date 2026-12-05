@@ -1,3 +1,5 @@
+import dataclasses
+
 import pytest
 
 from scrobblescope.enrichment import (
@@ -85,6 +87,9 @@ def test_a_deezer_row_keeps_its_id_and_only_uses_a_stored_link(
         "deezer",
         "6237061",
         expected_url,
+    )
+    assert {"play_count", "track_count", "username"}.isdisjoint(
+        {f.name for f in dataclasses.fields(AlbumMetadata)}
     )
 
 
