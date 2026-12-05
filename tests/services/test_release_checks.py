@@ -127,45 +127,23 @@ def _worker_patches(lookup, cached=None, conn=_UNSET, persist=None, extra=()):
 # --- Pure candidate-selection helpers ---------------------------------------
 
 
-def test_window_end_per_release_scope():
-    """
-    GIVEN each supported release scope
-    WHEN the worker computes the target window's last year
-    THEN it should match the scope's own upper bound, and be None for "all".
-    """
-    assert _window_end("same", 2025) == 2025
-    assert _window_end("previous", 2025) == 2024
-    assert _window_end("decade", 2025, decade="1970s") == 1979
-    assert _window_end("custom", 2025, release_year=1991) == 1991
-    assert _window_end("all", 2025) is None
-
-
-def test_window_end_returns_none_on_unusable_inputs():
-    """
-    GIVEN a scope whose companion parameter is missing or unparseable
-    WHEN the worker computes the window
-    THEN it should return None rather than raise, disabling move-in checks.
-    """
-    assert _window_end("decade", 2025, decade=None) is None
-    assert _window_end("decade", 2025, decade="nope") is None
-    assert _window_end("custom", 2025, release_year=None) is None
-    assert _window_end("same", None) is None
-    assert _window_end("previous", None) is None
-
-
 # F-B23-5: `_window_end` restated the same scope table
 # `domain.matches_release_criteria` uses; Task 12 moves it to
 # `domain.release_window`. This parity test pins `_window_end`'s current
-# outputs on every divergence the finding names first, so the refactor has a
-# net -- it must keep passing, unchanged.
+# outputs on every divergence the finding names first, plus unbounded/missing
+# year inputs.
 @pytest.mark.parametrize(
     "release_scope, year, decade, release_year, expected",
     [
-        # The four bounded scopes.
+        # The four bounded scopes, plus "all".
         ("same", 2025, None, None, 2025),
         ("previous", 2025, None, None, 2024),
         ("decade", 2025, "1990s", None, 1999),
         ("custom", 2025, None, 1991, 1991),
+        ("all", 2025, None, None, None),
+        # Unusable companion or year -> None.
+        ("same", None, None, None, None),
+        ("previous", None, None, None, None),
         # (a) "custom" with no release_year: unbounded.
         ("custom", 2025, None, None, None),
         # (b) "decade" with an unparseable value: unbounded (no window end
@@ -180,7 +158,6 @@ def test_window_end_returns_none_on_unusable_inputs():
         ("decade", 2025, None, None, None),
         ("decade", 2025, "", None, None),
         ("decade", 2025, 0, None, None),
-        ("custom", 2025, None, None, None),
         ("custom", 2025, None, "", None),
         ("custom", 2025, None, 0, None),
     ],
@@ -189,10 +166,11 @@ def test_window_end_parity_before_release_window(
     release_scope, year, decade, release_year, expected
 ):
     """
-    GIVEN every divergence F-B23-5 names plus the four bounded scopes
-    WHEN `_window_end` is called before it derives from `domain.release_window`
-    THEN it returns today's output -- the net Task 12's refactor must not
-        tear, since every case here keeps passing afterward unchanged.
+    GIVEN supported release scopes, F-B23-5 edge cases, and missing companion
+    or year inputs
+    WHEN `_window_end` computes the target window's upper year bound
+    THEN it returns each bounded scope's end year and None when unbounded or
+    unusable.
     """
     assert _window_end(release_scope, year, decade, release_year) == expected
 
@@ -279,34 +257,6 @@ def test_select_candidates_on_a_job_without_results_is_empty():
 # --- The worker -------------------------------------------------------------
 
 
-@pytest.mark.asyncio
-async def test_run_release_checks_confirms_and_moves_out_without_dropping_results():
-    """
-    GIVEN two ranked results, one of which MusicBrainz dates outside the window
-    WHEN the worker runs
-    THEN the moved-out result is marked but stays in the results list, and
-    the confirmed one is marked confirmed.
-    """
-    job_id = _job_with(
-        results=[
-            _result("Fleetwood Mac", "Rumours", "2025-01-31"),
-            _result("Radiohead", "OK Computer", "2025-06-16"),
-        ]
-    )
-    lookup = AsyncMock(
-        side_effect=[("mbid-rumours", "1977-02-04"), ("mbid-okc", "2025-06-16")]
-    )
-    with _worker_patches(lookup):
-        await run_release_checks(job_id)
-
-    results = jobs.context(job_id)["results"]
-    assert [r["album"] for r in results] == ["Rumours", "OK Computer"]
-    assert results[0]["release_check"] == "moved_out"
-    assert results[1]["release_check"] == "confirmed"
-    stats = jobs.progress(job_id)["stats"]["release_check"]
-    assert stats["moved_out"] == 1
-
-
 class _MissingTableError(Exception):
     """What the correction cache raised before its table existed."""
 
@@ -349,8 +299,8 @@ async def test_run_release_checks_records_the_date_behind_each_outcome():
     """
     GIVEN results MusicBrainz moves out, confirms, and cannot date
     WHEN the worker runs
-    THEN each result carries the original release date the outcome rests on,
-    and the undatable one records None rather than keeping a stale value.
+    THEN each result stays in order and carries its outcome, moved_out stats,
+    and the original release date (or None when undatable).
 
     The results page renders "First released 1977" from this field. Without
     it the moved-out row still shows the provider's reissue date, which is
@@ -374,11 +324,14 @@ async def test_run_release_checks_records_the_date_behind_each_outcome():
         await run_release_checks(job_id)
 
     results = jobs.context(job_id)["results"]
+    assert [r["album"] for r in results] == ["Rumours", "OK Computer", "Geogaddi"]
     assert results[0]["release_check"] == "moved_out"
     assert results[0]["original_release_date"] == "1977-02-04"
+    assert results[1]["release_check"] == "confirmed"
     assert results[1]["original_release_date"] == "2025-06-16"
     assert results[2]["release_check"] == "unavailable"
     assert results[2]["original_release_date"] is None
+    assert jobs.progress(job_id)["stats"]["release_check"]["moved_out"] == 1
 
 
 @pytest.mark.asyncio
@@ -914,39 +867,32 @@ async def test_run_release_checks_logs_its_finish_with_moved_out_and_moved_in_co
     assert "Rumours" not in message
 
 
-def test_enqueue_release_check_names_musicbrainz_disabled_in_the_skip_line(caplog):
+@pytest.mark.parametrize(
+    ("enabled", "contact", "expected_text", "forbidden_text"),
+    [
+        (False, "a@b.c", "MusicBrainz is disabled", "MUSICBRAINZ_CONTACT"),
+        (True, None, "MUSICBRAINZ_CONTACT is unset", "MusicBrainz is disabled"),
+    ],
+    ids=["musicbrainz_disabled", "missing_contact"],
+)
+def test_enqueue_release_check_logs_skip_reason(
+    enabled, contact, expected_text, forbidden_text, caplog
+):
     """
-    GIVEN MusicBrainz is disabled
+    GIVEN MusicBrainz is disabled or MUSICBRAINZ_CONTACT is unset
     WHEN a job is handed to the worker
-    THEN the skip line names MusicBrainz as disabled, not the contact.
+    THEN enqueue_release_check returns False and logs the matching skip reason.
     """
     job_id = jobs.create(dict(TEST_JOB_PARAMS))
     with (
         caplog.at_level(logging.INFO),
-        patch("scrobblescope.release_checks.MUSICBRAINZ_ENABLED", False),
-        patch("scrobblescope.release_checks.MUSICBRAINZ_CONTACT", "a@b.c"),
+        patch("scrobblescope.release_checks.MUSICBRAINZ_ENABLED", enabled),
+        patch("scrobblescope.release_checks.MUSICBRAINZ_CONTACT", contact),
     ):
         assert enqueue_release_check(job_id) is False
 
-    assert "MusicBrainz is disabled" in caplog.text
-    assert "MUSICBRAINZ_CONTACT" not in caplog.text
-
-
-def test_enqueue_release_check_names_the_missing_contact_in_the_skip_line(caplog):
-    """
-    GIVEN MusicBrainz is enabled but MUSICBRAINZ_CONTACT is unset
-    WHEN a job is handed to the worker
-    THEN the skip line names the missing contact setting, not "disabled".
-    """
-    job_id = jobs.create(dict(TEST_JOB_PARAMS))
-    with (
-        caplog.at_level(logging.INFO),
-        patch("scrobblescope.release_checks.MUSICBRAINZ_ENABLED", True),
-        patch("scrobblescope.release_checks.MUSICBRAINZ_CONTACT", None),
-    ):
-        assert enqueue_release_check(job_id) is False
-
-    assert "MUSICBRAINZ_CONTACT is unset" in caplog.text
+    assert expected_text in caplog.text
+    assert forbidden_text not in caplog.text
 
 
 @pytest.mark.asyncio

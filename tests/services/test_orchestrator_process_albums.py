@@ -5,6 +5,7 @@ import pytest
 
 from scrobblescope import jobs, spotify
 from scrobblescope.cache import AlbumCache, open_album_cache
+from scrobblescope.domain import normalize_track_name
 from scrobblescope.enrichment import AlbumMetadata
 from scrobblescope.errors import SpotifyUnavailableError
 from scrobblescope.orchestrator import process_albums
@@ -276,8 +277,16 @@ async def test_process_albums_cache_miss_fetches_and_persists():
 
     mock_persist.assert_awaited_once()
     persisted = mock_persist.call_args[0][1]
-    assert list(persisted) == [("artist", "album")]
-    assert persisted[("artist", "album")].album_id == "sp1"
+    assert persisted == {
+        ("artist", "album"): AlbumMetadata(
+            provider="spotify",
+            album_id="sp1",
+            url="https://open.spotify.com/album/sp1",
+            release_date="2025-01-01",
+            image_url="https://img.example.com/a.jpg",
+            track_durations={normalize_track_name("Track One"): 240},
+        )
+    }
 
     progress = jobs.progress(job_id)
     assert progress is not None
@@ -870,55 +879,6 @@ async def test_process_albums_deezer_only_succeeds_when_no_spotify_token():
 
 
 @pytest.mark.asyncio
-async def test_process_albums_raises_when_no_token_and_deezer_also_fails():
-    """
-    GIVEN no Spotify token, an empty DB cache, and Deezer cannot match either
-    WHEN process_albums runs
-    THEN SpotifyUnavailableError is raised.
-    """
-    job_id = jobs.create(TEST_JOB_PARAMS)
-    filtered = {
-        ("artist", "album"): {
-            "play_count": 20,
-            "track_counts": {"t1": 5},
-            "original_artist": "Artist",
-            "original_album": "Album",
-        }
-    }
-    mock_conn = AsyncMock()
-
-    with (
-        patch(
-            "scrobblescope.cache.get_db_connection",
-            new_callable=AsyncMock,
-            return_value=mock_conn,
-        ),
-        patch(
-            "scrobblescope.cache.batch_lookup_metadata",
-            new_callable=AsyncMock,
-            return_value={},
-        ),
-        patch("scrobblescope.cache.batch_persist_metadata", new_callable=AsyncMock),
-        patch(
-            "scrobblescope.orchestrator.fetch_spotify_access_token",
-            new_callable=AsyncMock,
-            return_value=None,
-        ),
-        patch(
-            "scrobblescope.orchestrator.create_optimized_session",
-            return_value=_session_ctx(),
-        ),
-        patch(
-            "scrobblescope.orchestrator.search_deezer_album",
-            new_callable=AsyncMock,
-            return_value=None,
-        ),
-        pytest.raises(SpotifyUnavailableError),
-    ):
-        await process_albums(job_id, filtered, 2025, "playcount", "same")
-
-
-@pytest.mark.asyncio
 async def test_process_albums_deezer_row_persists_provider_fields():
     """
     GIVEN Spotify misses an album and Deezer finds it
@@ -1046,82 +1006,6 @@ async def test_lookup_still_reports_a_transient_failure_plainly(caplog):
     assert cached == {}
     logged = " ".join(record.message for record in caplog.records)
     assert "init_db.py" not in logged
-
-
-@pytest.mark.asyncio
-async def test_process_albums_persists_a_spotify_row_through_the_contract():
-    """
-    GIVEN a cache miss that Spotify finds and details
-    WHEN process_albums persists it
-    THEN the provider record is what is persisted, so the Spotify URL is stored
-    rather than left NULL (F-B22-7).
-    """
-    from scrobblescope.domain import normalize_track_name
-
-    job_id = jobs.create(TEST_JOB_PARAMS)
-    filtered = {
-        ("artist", "album"): {
-            "play_count": 20,
-            "track_counts": {"track one": 5},
-            "original_artist": "Artist",
-            "original_album": "Album",
-        }
-    }
-
-    mock_conn = AsyncMock()
-    mock_session = AsyncMock()
-    mock_session_ctx = MagicMock()
-    mock_session_ctx.__aenter__ = AsyncMock(return_value=mock_session)
-    mock_session_ctx.__aexit__ = AsyncMock(return_value=False)
-
-    with (
-        patch(
-            "scrobblescope.cache.get_db_connection",
-            new_callable=AsyncMock,
-            return_value=mock_conn,
-        ),
-        patch(
-            "scrobblescope.cache.batch_lookup_metadata",
-            new_callable=AsyncMock,
-            return_value={},
-        ),
-        patch(
-            "scrobblescope.cache.batch_persist_metadata",
-            new_callable=AsyncMock,
-        ) as mock_persist,
-        patch(
-            "scrobblescope.orchestrator.fetch_spotify_access_token",
-            new_callable=AsyncMock,
-            return_value="tok",
-        ),
-        patch(
-            "scrobblescope.orchestrator.create_optimized_session",
-            return_value=mock_session_ctx,
-        ),
-        patch(
-            "scrobblescope.orchestrator.search_for_spotify_album_id",
-            new_callable=AsyncMock,
-            return_value="sp1",
-        ),
-        patch(
-            "scrobblescope.orchestrator.fetch_spotify_album_details_batch",
-            new_callable=AsyncMock,
-            return_value={"sp1": SPOTIFY_ALBUM_DETAILS_MOCK},
-        ),
-    ):
-        await process_albums(job_id, filtered, 2025, "playcount", "same")
-
-    mock_persist.assert_awaited_once()
-    assert mock_persist.call_args[0][1] == {
-        ("artist", "album"): AlbumMetadata(
-            provider="spotify",
-            album_id="sp1",
-            url="https://open.spotify.com/album/sp1",
-            release_date="2025-01-01",
-            image_url="https://img.example.com/a.jpg",
-            track_durations={normalize_track_name("Track One"): 240},
-        )
-    }
 
 
 @pytest.mark.asyncio
