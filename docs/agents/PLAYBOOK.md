@@ -239,6 +239,22 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Cover album thread-start and DEBUG redaction in logging tests (S6b)
+
+Side task, no batch tag, branch `gemini/s6-logging-privacy` (PR #296 audit
+follow-up): tightened `tests/services/test_failure_logging.py` by asserting
+in `_assert_type_only_at_error` that DEBUG records never leak `MARKER` in
+`getMessage()`, and parametrizing
+`test_start_thread_failure_logs_the_class_only_at_error` across both
+`album` (`/results_loading`) and `heatmap` (`/heatmap_loading`) thread
+start failures.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3173 passed** (through `with_browser_lock.py`
+with `NO_PROXY=127.0.0.1,localhost`); `pre-commit run --all-files` and
+`doc_state_sync.py --check` green. Next: cascade to `gemini/s6-domain-plays-stats`.
+
 ### 2026-12-04 - Tighten logging and failure-logging tests (S6b)
 
 Side task, no batch tag, branch `gemini/s6-logging-privacy`, stacked on
@@ -310,23 +326,3 @@ Deviations: none.
 Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
 was not re-run, docs only; `pytest --collect-only` in the main checkout
 collects 3169 now that D7 parked the untracked mutation-runner test).
-
-### 2026-10-31 - Rewrite DEVELOPMENT as a contributor's guide
-
-Side task, no batch tag, branch `docs/readme-development-rewrite` (plan Task
-5): `DEVELOPMENT.md` is rewritten from 1009 lines to a contributor's guide
-that takes a reader from setup to a passing test run and shows each tracked
-tool running with a short excerpt of its real output. It drops the stale
-history, skills and manual-release claims, keeps the `Frontend asset build`
-and `Frontend browser gate` headings the README links, and states that it
-grants no agent authority. Review rulings applied at the landing: the
-worktree guard text says `WT010` warns on uncommitted or untracked files,
-and the two `DEVELOPMENT.md` descriptions in `docs/AGENT_DOC_MAP.md` now
-match the new page. The other live descriptions in `README.md` were checked
-and still hold. Docs only.
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
-was not re-run at the landing, docs only; the code phase ran the suites to
-capture output).
