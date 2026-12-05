@@ -239,6 +239,45 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Restore heatmap error, unmatched, and stats assertions (S6b)
+
+Side task, no batch tag, branch `gemini/s6-domain-plays-stats` (PR #297 audit
+follow-up): synced `gemini/s6-logging-privacy` (`310001de`) and strengthened
+Group 01 assertions. In `tests/test_heatmap.py`, switched
+`test_zero_scrobbles_fires_no_scrobbles_error` onto the real `jobs` store
+(asserting `no_scrobbles_in_range`, `source='lastfm'`, `retryable=False`,
+listener/365-day copy, and empty results) and asserted single slot release and
+no unresolved `{username}` placeholder in `test_heatmap_task_classifies_pipeline_crash`.
+In `tests/test_unmatched.py`, checked play/track counts and minimums in
+`item['reason']` and added `REASON_PROVIDER_UNAVAILABLE` count/title checks in
+`test_group_unmatched_albums_groups_by_reason_code`. In
+`tests/test_listening_stats.py`, asserted exact KPI key sets and distinct
+population descriptions across `heatmap_statistics` and
+`album_play_statistics`.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3151 passed** (through `with_browser_lock.py`
+with `NO_PROXY=127.0.0.1,localhost`); `pre-commit run --all-files` and
+`doc_state_sync.py --check` green. Next: cascade to
+`gemini/s6-config-utils-worker-jobs`.
+
+### 2026-12-05 - Cover album thread-start and DEBUG redaction in logging tests (S6b)
+
+Side task, no batch tag, branch `gemini/s6-logging-privacy` (PR #296 audit
+follow-up): tightened `tests/services/test_failure_logging.py` by asserting
+in `_assert_type_only_at_error` that DEBUG records never leak `MARKER` in
+`getMessage()`, and parametrizing
+`test_start_thread_failure_logs_the_class_only_at_error` across both
+`album` (`/results_loading`) and `heatmap` (`/heatmap_loading`) thread
+start failures.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3173 passed** (through `with_browser_lock.py`
+with `NO_PROXY=127.0.0.1,localhost`); `pre-commit run --all-files` and
+`doc_state_sync.py --check` green. Next: cascade to `gemini/s6-domain-plays-stats`.
+
 ### 2026-12-04 - Tighten domain, plays, stats, unmatched, and heatmap tests (S6b)
 
 Side task, no batch tag, branch `gemini/s6-domain-plays-stats`, stacked
@@ -313,43 +352,3 @@ Validation: `pytest -q` -- **3172 passed** (through `with_browser_lock.py`
 with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
 `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
 open the next S6b group PR once stacked/base state is ready.
-
-### 2026-12-04 - Put the pre-merge Gemini audit worktree on a named branch
-
-Side task, no batch tag, branch `docs/backlog-assessment` (Codex review of
-PR #295): the onboarding prompt's fallback, used while the work order is not
-yet on `main`, created Gemini's worktree on a detached HEAD, which the
-worktree guard reports as ERROR WT012, and the prompt says to stop on any
-ERROR. The fallback now creates the named branch `gemini/s6-audit` at the
-given commit; with no active batch the guard reports no error on it. Docs
-only.
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
-was not re-run, docs only).
-
-### 2026-12-04 - Commit the backlog assessment and put Batch 23 on hold
-
-Side task, no batch tag, branch `docs/backlog-assessment` (owner rulings
-R1-R8 of the 2026-12-04 planning session): adds the work order
-`docs/superpowers/specs/2026-12-04-backlog-assessment-design.md` and the
-onboarding prompt for the Gemini peer controller
-`docs/superpowers/specs/2026-12-04-gemini-onboarding.md`. The work order was
-amended in place after an outside review, which the controller checked
-against the source: S1 now covers all three routes that read the Last.fm
-precheck and states the outcome for each call site; S4a drops the docs-only
-step skips (some tests guard documentation); S3's acceptance covers the
-test-count pin; D1-D8 are settled; Gemini works as a peer controller with
-its own workstream (R8). Batch 23 is put on hold (R1): PLAYBOOK Section 3,
-`BATCH23_DEFINITION.md`, SESSION_CONTEXT and FINDINGS say so, and the
-worktree guard no longer reports WT003 on side-task branches. Owner ruling
-D7 archives the context-halo design handoff verbatim as
-`docs/history/reports/CONTEXT_HALO_DESIGN_SPEC_2026-10-28.md` and repoints the
-streamgraph plan at it. Docs only.
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
-was not re-run, docs only; `pytest --collect-only` in the main checkout
-collects 3169 now that D7 parked the untracked mutation-runner test).
