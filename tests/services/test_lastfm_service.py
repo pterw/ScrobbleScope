@@ -1683,3 +1683,47 @@ async def test_fetch_scrobbles_logs_no_listening_facts(caplog):
         await _scrobbles([page])
 
     assert "Zqxv" not in caplog.text
+
+
+def test_a_closed_event_loop_leaves_no_lastfm_limiter_behind():
+    """GIVEN several short-lived event loops that each acquired the Last.fm limiter
+    and were then closed (as every username precheck's fresh loop is)
+    and one loop that acquired it and is still open but not running
+    WHEN a live loop acquires the limiter twice
+    THEN both acquires use the same per-loop limiter, and _LASTFM_LIMITERS
+    holds only the two open loops' entries
+    """
+    from scrobblescope import utils
+
+    closed_count = 3
+
+    async def acquire_once():
+        limiter = utils.get_lastfm_limiter()
+        async with limiter:
+            pass
+        return limiter._limiter
+
+    saved = dict(utils._LASTFM_LIMITERS)
+    utils._LASTFM_LIMITERS.clear()
+    open_loop = asyncio.new_event_loop()
+    live_loop = asyncio.new_event_loop()
+    try:
+        open_loop.run_until_complete(acquire_once())
+        for _ in range(closed_count):
+            loop = asyncio.new_event_loop()
+            try:
+                loop.run_until_complete(acquire_once())
+            finally:
+                loop.close()
+
+        async def acquire_twice():
+            return await acquire_once(), await acquire_once()
+
+        first, second = live_loop.run_until_complete(acquire_twice())
+        assert first is second
+        assert set(utils._LASTFM_LIMITERS) == {open_loop, live_loop}
+    finally:
+        open_loop.close()
+        live_loop.close()
+        utils._LASTFM_LIMITERS.clear()
+        utils._LASTFM_LIMITERS.update(saved)
