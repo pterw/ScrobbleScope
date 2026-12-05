@@ -25,6 +25,7 @@ from tests.helpers import (
     lastfm_now_playing,
     lastfm_page,
     lastfm_track,
+    make_response_context,
 )
 
 YEAR = 2023
@@ -461,6 +462,116 @@ async def test_a_user_not_found_on_a_later_page_ends_the_album_job_as_user_not_f
     progress = jobs.progress(job_id)
     assert progress["error"] is True
     assert progress["error_code"] == "user_not_found"
+    process.assert_not_awaited()
+
+
+class _FirstPageThrottledOnce:
+    """Answer the first page-1 request with HTTP 429; delegate every other."""
+
+    def __init__(self, fake):
+        self.fake = fake
+        self.throttled = False
+
+    def get(self, url, params=None, **kwargs):
+        if params["page"] == 1 and not self.throttled:
+            self.throttled = True
+            self.fake.requested.append(1)
+            resp = AsyncMock()
+            resp.status = 429
+            resp.headers = {}
+            resp.json = AsyncMock(return_value=None)
+            resp.content_type = "application/json"
+            return make_response_context(resp)
+        return self.fake.get(url, params=params, **kwargs)
+
+
+def _three_track_album():
+    """Twelve plays on three tracks: eligible under the default minimums."""
+    return _album_plays("Artist", "Album", ["a", "b", "c"], 4)
+
+
+@pytest.mark.asyncio
+async def test_a_first_page_429_that_recovers_gives_complete_results():
+    """
+    GIVEN the first page answers 429 once, then the page
+    WHEN the album job runs
+    THEN the job completes with every page and the album, as if never throttled.
+
+    Planted defect: give up page 1 on its first 429.
+    """
+    fake = FakeLastfm({1: lastfm_page(_three_track_album())})
+    edge = _FirstPageThrottledOnce(fake)
+
+    job_id, process, _ = await _run_album_job(edge)
+
+    assert fake.requested == [1, 1]
+    assert normalize_name("Artist", "Album") in _handed_to_enrichment(process)
+    progress = jobs.progress(job_id)
+    assert progress["error"] is False
+    assert progress["stats"]["pages_fetched"] == 1
+
+
+@pytest.mark.asyncio
+async def test_a_first_page_throttled_on_every_attempt_ends_the_job_rate_limited():
+    """
+    GIVEN the first page answers 429 on every attempt
+    WHEN the album job runs
+    THEN the job ends as a retryable lastfm_rate_limited error, not as
+    lastfm_unavailable, and enrichment is never reached.
+
+    Planted defect: give page 1 no failure factory.
+    """
+    job_id, process, _ = await _run_album_job(FakeLastfm({}, statuses={1: 429}))
+
+    progress = jobs.progress(job_id)
+    assert progress["error"] is True
+    assert progress["error_code"] == "lastfm_rate_limited"
+    assert progress["retryable"] is True
+    process.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_a_later_page_throttled_on_every_attempt_makes_the_job_partial():
+    """
+    GIVEN a two-page fetch whose second page answers 429 on every attempt
+    WHEN the album job runs
+    THEN the job completes from page 1 as partial, with one page dropped.
+
+    Planted defect: fail the whole job on a later page's rate limit.
+    """
+    fake = FakeLastfm({1: lastfm_page(_three_track_album(), 1, 2)}, statuses={2: 429})
+
+    job_id, process, _ = await _run_album_job(fake)
+
+    progress = jobs.progress(job_id)
+    assert progress["error"] is False
+    assert progress["stats"]["pages_dropped"] == 1
+    assert normalize_name("Artist", "Album") in _handed_to_enrichment(process)
+
+
+@pytest.mark.asyncio
+async def test_a_later_page_refused_fails_the_job_as_lastfm_refused():
+    """
+    GIVEN a two-page fetch whose second page answers error 33 in a 403
+    WHEN the album job runs
+    THEN the job fails as lastfm_refused, which is not retryable.
+
+    Planted defect: retry a refusal and drop the page as partial.
+    """
+    fake = FakeLastfm(
+        {
+            1: lastfm_page(_three_track_album(), 1, 2),
+            2: {"error": 33, "message": "Pro only"},
+        },
+        statuses={2: 403},
+    )
+
+    job_id, process, _ = await _run_album_job(fake)
+
+    progress = jobs.progress(job_id)
+    assert progress["error"] is True
+    assert progress["error_code"] == "lastfm_refused"
+    assert progress["retryable"] is False
     process.assert_not_awaited()
 
 
