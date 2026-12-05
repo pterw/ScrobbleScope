@@ -1,6 +1,27 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0039
 
+### 2026-12-05 - Map every precheck verdict in every route
+
+Side task, no batch tag, branch `fix/s1-lastfm-call-path` (plan
+`docs/superpowers/plans/2026-12-04-s1-lastfm-call-path.md`, Task 3, landed as
+`df9daf2f`; plan boxes and the pin moved in `e45c56a3`, whose message
+promised this entry): `/validate_user` (`routes/api.py`), the album form
+(`routes/album_flow.py`) and the heatmap start (`routes/heatmap_flow.py`)
+now name `PUBLIC`, `MISSING`, `PRIVATE` and `REFUSED` and answer any other
+verdict with the retryable 503, so a verdict a route does not know can no
+longer reach "valid", "private" or an admitted job. `REFUSED` answers a 503
+with the `lastfm_refused` message, not retryable, and starts nothing.
+README, DEPLOY and `.env.example` say the key owner needs Last.fm Pro while
+visitors use free accounts. `tests/test_precheck_routes.py` gains the two
+refused rows on each route and a stand-in-verdict test; its existing rows
+are unchanged.
+
+Deviations: the entry lands one commit after the bookkeeping it describes.
+
+Validation: `pytest -q` -- **3185 passed** (3176 plus nine route cases; the
+landing gate-runner runs the scoped gates).
+
 ### 2026-12-05 - Pin the unavailable verdict and fix the precheck docstring
 
 Side task, no batch tag, branch `fix/s1-lastfm-call-path` (plan

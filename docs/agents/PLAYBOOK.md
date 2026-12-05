@@ -239,6 +239,29 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Plan S2: fix rounds 3 and 4 after the outside reads
+
+Side task, no batch tag, branch `docs/s2-readme-diagrams`: amends the plan
+`docs/superpowers/plans/2026-12-05-s2-docs-and-root-hygiene.md` after two
+outside reads (Codex, 22 findings; DeepSeek, a citation fact-check) and a
+re-review, each row verified first. Every commit runs the full AGENTS.md
+procedure (`pytest -q`, `pre-commit run --all-files`, `--check`); the
+post-landing gate-runner stays scoped. Acceptance searches exclude this
+plan and dated entries. `/csrf-token` is drawn only as the Listening retry
+after `csrf_invalid`. Frozen subjects fit 72 characters. The
+execution-record commit carries its own entry. The Gemini route runs
+Antigravity Orchestrator mode (owner ruling O-S2-7): briefs built with a
+stated header, worktrees `C:/ssw/g<N>` whose patches carry new files, only
+the orchestrator lands, and it stops after each wave until Claude's
+reviews pass (AGENTS.md step 7). Rows judged not defects are recorded in
+Settled 12-16.
+
+Deviations: fix round 3 replaced two identical plan lines with a scripted
+string replace instead of the Edit tool; the result was asserted twice.
+
+Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run
+--all-files` and `doc_state_sync.py --check` pass.
+
 ### 2026-12-05 - Plan S2: documentation accuracy and root hygiene
 
 Side task, no batch tag, branch `docs/s2-readme-diagrams`: adds the plan
@@ -304,24 +327,3 @@ into the answer matrix, one renamed).
 
 Validation: `pytest -q` -- **3221 passed** (3185 plus 36 cases; the landing
 gate-runner runs the scoped gates).
-
-### 2026-12-05 - Map every precheck verdict in every route
-
-Side task, no batch tag, branch `fix/s1-lastfm-call-path` (plan
-`docs/superpowers/plans/2026-12-04-s1-lastfm-call-path.md`, Task 3, landed as
-`df9daf2f`; plan boxes and the pin moved in `e45c56a3`, whose message
-promised this entry): `/validate_user` (`routes/api.py`), the album form
-(`routes/album_flow.py`) and the heatmap start (`routes/heatmap_flow.py`)
-now name `PUBLIC`, `MISSING`, `PRIVATE` and `REFUSED` and answer any other
-verdict with the retryable 503, so a verdict a route does not know can no
-longer reach "valid", "private" or an admitted job. `REFUSED` answers a 503
-with the `lastfm_refused` message, not retryable, and starts nothing.
-README, DEPLOY and `.env.example` say the key owner needs Last.fm Pro while
-visitors use free accounts. `tests/test_precheck_routes.py` gains the two
-refused rows on each route and a stand-in-verdict test; its existing rows
-are unchanged.
-
-Deviations: the entry lands one commit after the bookkeeping it describes.
-
-Validation: `pytest -q` -- **3185 passed** (3176 plus nine route cases; the
-landing gate-runner runs the scoped gates).
