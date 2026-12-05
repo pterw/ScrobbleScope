@@ -17,8 +17,10 @@ request after the read-only sensibility review. Changes and reasons:
 7. Align the linked export outline and README, so older wording does not
    contradict this definition. No runtime code or WP completion changed.
 
-**Status:** Active since 2026-09-21; **WP-0 is next.** Approved 2026-09-13.
+**Status:** Active from 2026-09-21; on hold since 2026-12-04 (owner ruling),
+resuming at its WP-0 close-out. Approved 2026-09-13.
 The next-package claim must stay on this line: DOC007 reads it here only.
+Restore it here when the owner lifts the hold.
 Batch 22 is complete and had to come first: this batch builds on its
 provider interface and its corrected release years.
 **Branch:** `feat/batch23-wp0-hygiene`. Named by the owner on 2026-09-21 and

@@ -1,6 +1,19 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0037
 
+### 2026-10-31 - Correct an unsupported clause in F-B23-66
+
+Side task, no batch tag, branch `fix/docsync-quick-wins` (F-B23-66 wording):
+the finding claimed only archive pages open a line with `Final validation`,
+but no line under `docs/` does (`git grep -i "^Final validation" -- docs`
+finds nothing). The parenthetical now reads "(and DOC012 scans only the live
+PLAYBOOK)". Nothing else in the finding changed. Docs only.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
+was not re-run, docs only).
+
 ### 2026-10-31 - File the DOC012 placeholder residual as F-B23-66
 
 Side task, no batch tag, branch `fix/docsync-quick-wins` (F-B23-17 residual):
