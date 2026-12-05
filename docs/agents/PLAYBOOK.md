@@ -239,6 +239,27 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Map every precheck verdict in every route
+
+Side task, no batch tag, branch `fix/s1-lastfm-call-path` (plan
+`docs/superpowers/plans/2026-12-04-s1-lastfm-call-path.md`, Task 3, landed as
+`df9daf2f`; plan boxes and the pin moved in `e45c56a3`, whose message
+promised this entry): `/validate_user` (`routes/api.py`), the album form
+(`routes/album_flow.py`) and the heatmap start (`routes/heatmap_flow.py`)
+now name `PUBLIC`, `MISSING`, `PRIVATE` and `REFUSED` and answer any other
+verdict with the retryable 503, so a verdict a route does not know can no
+longer reach "valid", "private" or an admitted job. `REFUSED` answers a 503
+with the `lastfm_refused` message, not retryable, and starts nothing.
+README, DEPLOY and `.env.example` say the key owner needs Last.fm Pro while
+visitors use free accounts. `tests/test_precheck_routes.py` gains the two
+refused rows on each route and a stand-in-verdict test; its existing rows
+are unchanged.
+
+Deviations: the entry lands one commit after the bookkeeping it describes.
+
+Validation: `pytest -q` -- **3185 passed** (3176 plus nine route cases; the
+landing gate-runner runs the scoped gates).
+
 ### 2026-12-05 - Pin the unavailable verdict and fix the precheck docstring
 
 Side task, no batch tag, branch `fix/s1-lastfm-call-path` (plan
@@ -277,21 +298,6 @@ private call path that takes the limiter and classifies the body's error
 number per the card's outcome tables; Task 3 makes every route map every
 verdict and states in README, DEPLOY and `.env.example` that the key owner
 needs Last.fm Pro. Docs only; the plan is the branch's first commit.
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
-was not re-run, docs only).
-
-### 2026-12-04 - Put the pre-merge Gemini audit worktree on a named branch
-
-Side task, no batch tag, branch `docs/backlog-assessment` (Codex review of
-PR #295): the onboarding prompt's fallback, used while the work order is not
-yet on `main`, created Gemini's worktree on a detached HEAD, which the
-worktree guard reports as ERROR WT012, and the prompt says to stop on any
-ERROR. The fallback now creates the named branch `gemini/s6-audit` at the
-given commit; with no active batch the guard reports no error on it. Docs
-only.
 
 Deviations: none.
 
