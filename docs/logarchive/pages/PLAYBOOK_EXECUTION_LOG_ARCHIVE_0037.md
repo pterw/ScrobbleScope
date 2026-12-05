@@ -1,6 +1,29 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0037
 
+### 2026-10-31 - Plan the README and DEVELOPMENT rewrite
+
+Side task, no batch tag, branch `docs/readme-development-rewrite` (owner
+brief, "Docs rewrite"): added
+`docs/superpowers/plans/2026-10-31-readme-development-rewrite.md`. Wave 0 is a
+facts file, screenshots and a cold-against-warm cache measurement; Wave 1 is
+the README and DEVELOPMENT rewrites as parallel code phases, landed in turn.
+The plan states the gate traps (the README window sentence declared in
+`config/docsync.toml`, DOC001, DOC010, `Last updated:` lines, the
+PostgreSQL badge wording). Docs only; no file is rewritten yet.
+
+Fix round after review (same branch): Task 3 writes its own
+`cache-measurement.md` and runs on a local database only; the screenshots stay
+in the workspace and land with the README as a binary patch; a Wave 0 review
+is added; the tool list names tracked tools only; every browser run takes the
+lock; reports are named per task; the README carries no changelog and no
+"very".
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
+was not re-run, docs only).
+
 ### 2026-10-31 - Correct an unsupported clause in F-B23-66
 
 Side task, no batch tag, branch `fix/docsync-quick-wins` (F-B23-66 wording):

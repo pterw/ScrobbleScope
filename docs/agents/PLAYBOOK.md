@@ -239,6 +239,21 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-04 - Put the pre-merge Gemini audit worktree on a named branch
+
+Side task, no batch tag, branch `docs/backlog-assessment` (Codex review of
+PR #295): the onboarding prompt's fallback, used while the work order is not
+yet on `main`, created Gemini's worktree on a detached HEAD, which the
+worktree guard reports as ERROR WT012, and the prompt says to stop on any
+ERROR. The fallback now creates the named branch `gemini/s6-audit` at the
+given commit; with no active batch the guard reports no error on it. Docs
+only.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
+was not re-run, docs only).
+
 ### 2026-12-04 - Commit the backlog assessment and put Batch 23 on hold
 
 Side task, no batch tag, branch `docs/backlog-assessment` (owner rulings
@@ -297,29 +312,6 @@ Charts row states only how the charts are built, ragged lines are rewrapped
 and the author contacts use the `**Term**: description` form. The plan now
 quotes the owner's "very stale" and says the raw cache figures live in
 `cache-measurement.md`, and its Task 1 to 4 boxes are ticked. Docs only.
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
-was not re-run, docs only).
-
-### 2026-10-31 - Plan the README and DEVELOPMENT rewrite
-
-Side task, no batch tag, branch `docs/readme-development-rewrite` (owner
-brief, "Docs rewrite"): added
-`docs/superpowers/plans/2026-10-31-readme-development-rewrite.md`. Wave 0 is a
-facts file, screenshots and a cold-against-warm cache measurement; Wave 1 is
-the README and DEVELOPMENT rewrites as parallel code phases, landed in turn.
-The plan states the gate traps (the README window sentence declared in
-`config/docsync.toml`, DOC001, DOC010, `Last updated:` lines, the
-PostgreSQL badge wording). Docs only; no file is rewritten yet.
-
-Fix round after review (same branch): Task 3 writes its own
-`cache-measurement.md` and runs on a local database only; the screenshots stay
-in the workspace and land with the README as a binary patch; a Wave 0 review
-is added; the tool list names tracked tools only; every browser run takes the
-lock; reports are named per task; the README carries no changelog and no
-"very".
 
 Deviations: none.
 

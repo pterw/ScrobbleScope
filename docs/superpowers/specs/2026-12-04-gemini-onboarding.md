@@ -33,9 +33,10 @@ WHERE
       git -C "C:/Users/peter/Python Projects/ScrobbleScope" cat-file -e origin/main:docs/superpowers/specs/2026-12-04-backlog-assessment-design.md
     exits 0), create it on a branch of your own from origin/main:
       git -C "C:/Users/peter/Python Projects/ScrobbleScope" worktree add -b gemini/s6-lean-tests C:/ssw/u1 origin/main
-  - Otherwise the owner gives you the commit of the branch docs/backlog-assessment. Create the worktree
-    detached at that commit, do the audit (S6a) there, and cut your first edit branch from origin/main once
-    the work order has merged.
+  - Otherwise the owner gives you the commit of the branch docs/backlog-assessment. Create the worktree on a
+    named audit branch at that commit (a detached HEAD is ERROR WT012 in the guard):
+      git -C "C:/Users/peter/Python Projects/ScrobbleScope" worktree add -b gemini/s6-audit C:/ssw/u1 <commit>
+    Do the audit (S6a) there, and cut your first edit branch from origin/main once the work order has merged.
   - Name later branches gemini/s6-<test-group>, each cut from origin/main.
 - Python: "C:/Users/peter/Python Projects/ScrobbleScope/.venv/Scripts/python.exe" (absolute; a linked worktree
   reuses the primary checkout's .venv and never creates its own). Same folder for pytest and pre-commit.
