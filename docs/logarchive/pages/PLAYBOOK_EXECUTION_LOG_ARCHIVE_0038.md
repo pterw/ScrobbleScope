@@ -1,6 +1,41 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0038
 
+### 2026-12-05 - Lean route, request-flow, and app-factory tests (S6b)
+
+Side task, no batch tag, branch `gemini/s6-routes-requests`, stacked on
+`gemini/s6-templates-frontend` (S6b Group 03, final group of the S6a audit
+of `866b4719`): tightened `tests/test_album_request_flow.py`,
+`tests/test_app_factory.py`, `tests/test_loading_retry_contract.py`,
+`tests/test_request_flow_parity.py`, and `tests/test_routes.py`
+(`tests/test_album_request.py` unchanged, 100% keep; 320 -> 293 node IDs,
+-27). Removed pre-check, failure-logging, capacity, form-validation,
+CSRF, provider-attribution, and scrobbles-total duplicates already guarded
+by `tests/test_precheck_routes.py`, `tests/test_request_flow_parity.py`,
+`tests/services/test_failure_logging.py`, or sibling `test_routes.py`
+tests (-25 across `test_album_request_flow.py`, `test_request_flow_parity.py`,
+and `test_routes.py`), removed constant/wording pins
+`test_route_fields_are_found` (-1) and
+`test_results_links_to_the_unmatched_report_read_as_words_alone` (-1),
+and consolidated 10 duplicate test families into parametrized tests across
+`test_app_factory.py` (1) and `test_routes.py` (9). All 8 S6b test-module
+groups are now complete.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3067 passed** (through `with_browser_lock.py`
+with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
+`pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
+owner review and merge of stacked S6b PRs #296-#302, #305 once final PR checks pass.
+
+### 2026-12-05 - Sync clean execution-log archive from gemini/s6-orchestrator-pipeline (S6b)
+
+Side task, no batch tag, branch `gemini/s6-templates-frontend` (Codex review stack sync): merged clean execution-log archive from `gemini/s6-orchestrator-pipeline` and reconciled the non-current Section 4 entries without code or test edits.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3098 passed** (pinned count unchanged, docs-only archive sync); `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next: continue bottom-up stack sync and verification.
+
 ### 2026-12-05 - Guard top-to-first ArrowDown step in stream key target (S6b)
 
 Side task, no batch tag, branch `gemini/s6-templates-frontend` (PR #302

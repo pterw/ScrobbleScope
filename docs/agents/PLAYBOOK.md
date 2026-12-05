@@ -239,6 +239,46 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Close the findings mirror, add issue forms and Dependabot
+
+Side task, no batch tag, branch `chore/s0-housekeeping` (plan
+`docs/superpowers/plans/2026-12-04-s0-housekeeping.md`, Task 1, landed as
+`7732e9cf`): `AGENTS.md`, `docs/agents/issue-tracker.md` and
+`docs/agents/global-rules.md` now say the GitHub `finding` issues are all
+closed, each linking its F-ID record, instead of calling them a frozen
+snapshot. `.github/ISSUE_TEMPLATE/` gains bug and feature forms (the bug
+form warns against pasting keys and asks for no username) and a `config.yml`
+that keeps blank issues explicit. `.github/dependabot.yml` updates the
+workflow actions monthly with `chore(deps)` commit subjects; pip stays on
+Dependabot security updates, which the owner turns on in settings. A
+Dependabot pull request meets CI's path filter like any other; until S3
+exempts bot pull requests the owner adds one commit with a side-task entry
+to each (owner ruling). Plan Task 1 boxes ticked.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; no test
+reads a changed file, so the suite was not re-run).
+
+### 2026-12-05 - Plan the S0 housekeeping
+
+Side task, no batch tag, branch `chore/s0-housekeeping` (work order
+`docs/superpowers/specs/2026-12-04-backlog-assessment-design.md`, card S0):
+adds the reviewed plan
+`docs/superpowers/plans/2026-12-04-s0-housekeeping.md`. The 40 open
+`finding` issues and the five `[aw]` issues are already closed, each finding
+with a link to its F-ID record. One task remains: the live rules say the
+issue mirror is closed, the repository gains bug and feature issue forms, and
+Dependabot keeps the workflow actions current monthly. Until S3 exempts bot
+pull requests, the owner adds one commit with a side-task entry to each
+Dependabot pull request (owner ruling). Docs only; the plan is the branch's
+first commit.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
+was not re-run, docs only).
+
 ### 2026-12-05 - Sync clean execution-log archive from gemini/s6-templates-frontend (S6b)
 
 Side task, no batch tag, branch `gemini/s6-routes-requests` (Codex review stack sync): merged clean execution-log archive from `gemini/s6-templates-frontend` and reconciled the non-current Section 4 entries without code or test edits.
@@ -275,38 +315,3 @@ tests on the edited group (`tests/test_album_request.py`,
 locally; full suite runs in CI.
 
 Validation: `pytest -q` -- **3078 passed** (3078 collected via `--collect-only`; focused group tests ran 283/283 green); `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next: verify CI, Codacy, and `@codex review` across all 8 stacked S6b PRs (#296-#302, #305).
-
-### 2026-12-05 - Lean route, request-flow, and app-factory tests (S6b)
-
-Side task, no batch tag, branch `gemini/s6-routes-requests`, stacked on
-`gemini/s6-templates-frontend` (S6b Group 03, final group of the S6a audit
-of `866b4719`): tightened `tests/test_album_request_flow.py`,
-`tests/test_app_factory.py`, `tests/test_loading_retry_contract.py`,
-`tests/test_request_flow_parity.py`, and `tests/test_routes.py`
-(`tests/test_album_request.py` unchanged, 100% keep; 320 -> 293 node IDs,
--27). Removed pre-check, failure-logging, capacity, form-validation,
-CSRF, provider-attribution, and scrobbles-total duplicates already guarded
-by `tests/test_precheck_routes.py`, `tests/test_request_flow_parity.py`,
-`tests/services/test_failure_logging.py`, or sibling `test_routes.py`
-tests (-25 across `test_album_request_flow.py`, `test_request_flow_parity.py`,
-and `test_routes.py`), removed constant/wording pins
-`test_route_fields_are_found` (-1) and
-`test_results_links_to_the_unmatched_report_read_as_words_alone` (-1),
-and consolidated 10 duplicate test families into parametrized tests across
-`test_app_factory.py` (1) and `test_routes.py` (9). All 8 S6b test-module
-groups are now complete.
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3067 passed** (through `with_browser_lock.py`
-with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
-`pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
-owner review and merge of stacked S6b PRs #296-#302, #305 once final PR checks pass.
-
-### 2026-12-05 - Sync clean execution-log archive from gemini/s6-orchestrator-pipeline (S6b)
-
-Side task, no batch tag, branch `gemini/s6-templates-frontend` (Codex review stack sync): merged clean execution-log archive from `gemini/s6-orchestrator-pipeline` and reconciled the non-current Section 4 entries without code or test edits.
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3098 passed** (pinned count unchanged, docs-only archive sync); `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next: continue bottom-up stack sync and verification.
