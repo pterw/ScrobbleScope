@@ -324,6 +324,7 @@ def test_form_fields_lists_exactly_the_fields_the_parser_reads():
         parse_album_request(form, current_year=CURRENT_YEAR)
         read |= form.read
 
+    assert len(module.FORM_FIELDS) == len(set(module.FORM_FIELDS))
     assert read == set(module.FORM_FIELDS)
 
 

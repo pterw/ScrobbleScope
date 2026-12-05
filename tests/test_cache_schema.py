@@ -15,42 +15,25 @@ def _string_constants():
     ]
 
 
-def test_adds_provider_columns_to_spotify_cache():
+def test_migrates_spotify_cache_for_multi_provider_rows():
+    """
+    GIVEN init_db.py schema SQL constants
+    WHEN inspected for spotify_cache migration clauses
+    THEN the ALTER TABLE statement adds all multi-provider columns and drops
+    the NOT NULL constraint on spotify_id.
+    """
     constants = _string_constants()
-    assert any(
-        "ALTER TABLE spotify_cache" in c
-        and "ADD COLUMN IF NOT EXISTS provider TEXT" in c
-        for c in constants
-    )
-    assert any(
-        "ALTER TABLE spotify_cache" in c
-        and "ADD COLUMN IF NOT EXISTS provider_album_id TEXT" in c
-        for c in constants
-    )
-    assert any(
-        "ALTER TABLE spotify_cache" in c
-        and "ADD COLUMN IF NOT EXISTS provider_url TEXT" in c
-        for c in constants
-    )
-
-
-def test_adds_the_providers_own_names_to_spotify_cache():
-    constants = _string_constants()
-    for column in ("provider_artist", "provider_title"):
+    for clause in (
+        "ADD COLUMN IF NOT EXISTS provider TEXT",
+        "ADD COLUMN IF NOT EXISTS provider_album_id TEXT",
+        "ADD COLUMN IF NOT EXISTS provider_url TEXT",
+        "ADD COLUMN IF NOT EXISTS provider_artist TEXT",
+        "ADD COLUMN IF NOT EXISTS provider_title TEXT",
+        "ALTER COLUMN spotify_id DROP NOT NULL",
+    ):
         assert any(
-            "ALTER TABLE spotify_cache" in c
-            and f"ADD COLUMN IF NOT EXISTS {column} TEXT" in c
-            for c in constants
-        )
-
-
-def test_drops_not_null_on_spotify_id():
-    constants = _string_constants()
-    assert any(
-        "ALTER TABLE spotify_cache" in c
-        and "ALTER COLUMN spotify_id DROP NOT NULL" in c
-        for c in constants
-    )
+            "ALTER TABLE spotify_cache" in c and clause in c for c in constants
+        ), f"missing ALTER TABLE spotify_cache clause: {clause}"
 
 
 def test_backfills_provider_for_existing_rows():

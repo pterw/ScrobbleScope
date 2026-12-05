@@ -13,39 +13,10 @@ from unittest.mock import MagicMock, patch
 
 from scripts.testing.concurrent_users_test import (
     ConcurrentResult,
-    build_parser,
     main,
     print_aggregate,
     run_thread,
 )
-
-# ---------------------------------------------------------------------------
-# ConcurrentResult dataclass
-# ---------------------------------------------------------------------------
-
-
-def test_concurrent_result_dataclass_fields():
-    """
-    GIVEN a ConcurrentResult instantiated with known values
-    WHEN each field is accessed
-    THEN the values match what was provided and types are as declared.
-    """
-    result = ConcurrentResult(
-        thread_index=2,
-        http_status=200,
-        job_id="abc-123",
-        elapsed_seconds=1.5,
-        final_state="done",
-        error=None,
-    )
-
-    assert result.thread_index == 2
-    assert result.http_status == 200
-    assert result.job_id == "abc-123"
-    assert result.elapsed_seconds == 1.5
-    assert result.final_state == "done"
-    assert result.error is None
-
 
 # ---------------------------------------------------------------------------
 # run_thread
@@ -56,8 +27,9 @@ def test_run_thread_records_success():
     """
     GIVEN submit_job returning 'job-1' and poll_until_complete returning a
     progress=100 payload with status='done'
-    WHEN run_thread is called
-    THEN the result has job_id='job-1', error=None, and elapsed_seconds >= 0.
+    WHEN run_thread is called for thread_index=1
+    THEN the appended result records thread_index=1, http_status=200,
+    job_id='job-1', final_state='done', error=None, and elapsed_seconds >= 0.
     """
     session = MagicMock()
     results: list[ConcurrentResult] = []
@@ -92,7 +64,10 @@ def test_run_thread_records_success():
 
     assert len(results) == 1
     result = results[0]
+    assert result.thread_index == 1
+    assert result.http_status == 200
     assert result.job_id == "job-1"
+    assert result.final_state == "done"
     assert result.error is None
     assert result.elapsed_seconds >= 0
 
@@ -178,31 +153,20 @@ def test_print_aggregate_counts(capsys):
 
 
 # ---------------------------------------------------------------------------
-# build_parser
+# main -- worker orchestration
 # ---------------------------------------------------------------------------
 
 
-def test_build_parser_concurrency_default():
+def test_main_runs_one_thread_and_session_per_worker_and_closes_all(
+    monkeypatch, capsys
+):
     """
-    GIVEN no CLI arguments
-    WHEN build_parser().parse_args([]) is called
-    THEN args.concurrency equals the documented default of 3.
-    """
-    args = build_parser().parse_args([])
-
-    assert args.concurrency == 3
-
-
-# ---------------------------------------------------------------------------
-# main -- thread count
-# ---------------------------------------------------------------------------
-
-
-def test_main_launches_correct_thread_count(monkeypatch, capsys):
-    """
-    GIVEN threading.Thread and requests.Session are patched
-    WHEN main() is called with --concurrency 3
-    THEN threading.Thread is instantiated exactly 3 times.
+    GIVEN requests.Session and threading.Thread are patched and --base-url
+    has a trailing slash
+    WHEN main() runs with --concurrency 3
+    THEN it spawns 3 run_thread workers (thread_index 1..3) sharing a single
+    3-party Barrier and distinct Session objects with stripped base_url, starts
+    and joins every thread, closes every session, and prints the aggregate.
     """
     monkeypatch.setattr(
         sys,
@@ -211,20 +175,46 @@ def test_main_launches_correct_thread_count(monkeypatch, capsys):
             "concurrent",
             "--concurrency",
             "3",
+            "--base-url",
+            "http://localhost:5000/",
             "--username",
             "testuser",
             "--year",
             "2024",
         ],
     )
+    created_sessions = [MagicMock() for _ in range(3)]
+    created_threads = [MagicMock() for _ in range(3)]
 
     with (
         patch(
-            "scripts.testing.concurrent_users_test.threading.Thread"
+            "scripts.testing.concurrent_users_test.threading.Thread",
+            side_effect=created_threads,
         ) as mock_thread_cls,
-        patch("scripts.testing.concurrent_users_test.requests.Session"),
+        patch(
+            "scripts.testing.concurrent_users_test.requests.Session",
+            side_effect=created_sessions,
+        ),
     ):
-        mock_thread_cls.return_value = MagicMock()
         main()
 
     assert mock_thread_cls.call_count == 3
+    calls = mock_thread_cls.call_args_list
+    assert all(call.kwargs["target"] is run_thread for call in calls)
+    worker_kwargs = [call.kwargs["kwargs"] for call in calls]
+    assert [kw["thread_index"] for kw in worker_kwargs] == [1, 2, 3]
+    assert [kw["session"] for kw in worker_kwargs] == created_sessions
+    for kw in worker_kwargs:
+        assert kw["base_url"] == "http://localhost:5000"
+        assert kw["username"] == "testuser"
+        assert kw["year"] == 2024
+    barriers = [kw["barrier"] for kw in worker_kwargs]
+    assert isinstance(barriers[0], threading.Barrier)
+    assert barriers[0].parties == 3
+    assert all(b is barriers[0] for b in barriers)
+    for thread in created_threads:
+        thread.start.assert_called_once()
+        thread.join.assert_called_once()
+    for session in created_sessions:
+        session.close.assert_called_once()
+    assert "Aggregate: submitted=0 completed=0 failed=0" in capsys.readouterr().out

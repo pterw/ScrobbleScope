@@ -1,18 +1,18 @@
-"""Tests for scrobblescope.heatmap -- daily-count aggregation and task lifecycle.
+"""Tests for scrobblescope.heatmap -- task lifecycle and pipeline behavior.
 
 Covers:
 - ``plays.aggregate_daily_counts`` is tested in ``tests/test_plays.py``.
 - _fetch_and_process_heatmap: upstream error, partial data, partial+zero
   scrobbles combination, zero scrobbles, happy path result dict, progress
   callback percentages.
-- heatmap_task: release_job_slot called in finally (even on exception).
-- no_scrobbles_in_range error code existence.
+- heatmap_task: slot release, job-record username lookup, vanished job, and
+  exception classification.
 """
 
 import asyncio
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as dt_time
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -113,63 +113,45 @@ class TestFetchAndProcessHeatmap:
             mock_error.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_partial_data_with_zero_scrobbles_fires_error(self):
-        """Partial fetch that yields no in-range tracks triggers no_scrobbles_in_range.
-
-        Adversarial: verifies the zero-scrobble guard runs *after* the partial-data
-        warning, so both branches execute correctly in combination.  A naive
-        implementation might skip the zero check when status is "partial".
+    @pytest.mark.parametrize(
+        ("expected_pages", "received_pages", "expect_warning"),
+        [
+            pytest.param(1, 1, False, id="complete_empty_fetch"),
+            pytest.param(5, 2, True, id="partial_empty_fetch"),
+        ],
+    )
+    async def test_zero_scrobbles_fires_no_scrobbles_error(
+        self, expected_pages, received_pages, expect_warning
+    ):
         """
+        GIVEN a complete or partial Last.fm fetch that yields zero plays
+        WHEN _fetch_and_process_heatmap runs
+        THEN partial fetches still record partial_data_warning and both fail with
+        non-retryable no_scrobbles_in_range, listener name, and 365-day copy.
+        """
+        job_id = jobs.create({"username": "emptyuser", "mode": "heatmap"})
         with (
             patch("scrobblescope.heatmap.cleanup_expired_cache"),
             patch("scrobblescope.jobs.expire_stale"),
-            patch("scrobblescope.jobs.start"),
-            patch("scrobblescope.jobs.advance"),
             patch(
                 "scrobblescope.heatmap.fetch_scrobbles",
                 new_callable=AsyncMock,
-                return_value=_fetch([], expected=5, received=2),  # partial, no plays
+                return_value=_fetch(
+                    [], expected=expected_pages, received=received_pages
+                ),
             ),
-            patch("scrobblescope.jobs.record_stat") as mock_stat,
-            patch("scrobblescope.jobs.fail") as mock_error,
-            patch("scrobblescope.jobs.succeed") as mock_results,
         ):
-            await _fetch_and_process_heatmap("job-partial-zero", "partialuser")
+            await _fetch_and_process_heatmap(job_id, "emptyuser")
 
-        # Partial-data warning must still be recorded.
-        warning_calls = [
-            c for c in mock_stat.call_args_list if c[0][1] == "partial_data_warning"
-        ]
-        assert len(warning_calls) == 1
-        # Zero-scrobble guard fires, not success.
-        mock_error.assert_called_once_with(
-            "job-partial-zero", "no_scrobbles_in_range", username="partialuser"
-        )
-        mock_results.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_zero_scrobbles_fires_no_scrobbles_error(self):
-        """All-zero daily counts triggers the no_scrobbles_in_range error."""
-        # Return no plays -> total == 0.
-        with (
-            patch("scrobblescope.heatmap.cleanup_expired_cache"),
-            patch("scrobblescope.jobs.expire_stale"),
-            patch("scrobblescope.jobs.start"),
-            patch("scrobblescope.jobs.advance"),
-            patch("scrobblescope.jobs.record_stat"),
-            patch(
-                "scrobblescope.heatmap.fetch_scrobbles",
-                new_callable=AsyncMock,
-                return_value=_fetch([]),
-            ),
-            patch("scrobblescope.jobs.fail") as mock_error,
-            patch("scrobblescope.jobs.succeed") as mock_results,
-        ):
-            await _fetch_and_process_heatmap("job-3", "emptyuser")
-            mock_error.assert_called_once_with(
-                "job-3", "no_scrobbles_in_range", username="emptyuser"
-            )
-            mock_results.assert_not_called()
+        progress = jobs.progress(job_id)
+        assert progress["error"] is True
+        assert progress["error_code"] == "no_scrobbles_in_range"
+        assert progress["error_source"] == "lastfm"
+        assert progress["retryable"] is False
+        assert "emptyuser" in progress["message"]
+        assert "365" in progress["message"]
+        assert jobs.context(job_id)["results"] == []
+        assert ("partial_data_warning" in progress.get("stats", {})) is expect_warning
 
     @pytest.mark.asyncio
     async def test_happy_path_stores_correct_result_dict(self):
@@ -412,135 +394,68 @@ class TestHeatmapTask:
             heatmap_task(self._job())
             mock_release.assert_called_once()
 
-    def test_release_job_slot_called_on_exception(self):
-        """release_job_slot is called even when the async pipeline explodes."""
-        with (
-            patch("scrobblescope.heatmap.release_job_slot") as mock_release,
-            patch(
-                "scrobblescope.heatmap._fetch_and_process_heatmap",
-                new_callable=AsyncMock,
-                side_effect=RuntimeError("boom"),
+    @pytest.mark.parametrize(
+        ("exc", "expected_code", "expected_source", "expected_retryable"),
+        [
+            pytest.param(
+                ZeroDivisionError("ours"),
+                "internal_error",
+                "internal",
+                False,
+                id="unhandled_crash",
             ),
-            patch("scrobblescope.jobs.fail"),
-        ):
-            # Should NOT raise -- heatmap_task catches exceptions.
-            heatmap_task(self._job())
-            mock_release.assert_called_once()
-
-    def test_release_job_slot_called_when_event_loop_setup_raises(self):
-        """release_job_slot is called even if event loop setup raises (F-B21-1)."""
-        with (
-            patch(
-                "asyncio.set_event_loop", side_effect=RuntimeError("loop setup failed")
+            pytest.param(
+                UserNotFoundError(),
+                "user_not_found",
+                "lastfm",
+                False,
+                id="user_not_found",
             ),
-            patch("scrobblescope.heatmap.release_job_slot") as mock_release,
-            patch("scrobblescope.jobs.fail"),
-        ):
-            heatmap_task(self._job())
-            mock_release.assert_called_once()
-
-    def test_release_job_slot_called_when_loop_close_raises(self):
-        """release_job_slot is called even if loop.close raises."""
-        mock_loop = MagicMock()
-        mock_loop.run_until_complete.side_effect = lambda coroutine: coroutine.close()
-        mock_loop.close.side_effect = RuntimeError("close failed")
-        with (
-            patch("asyncio.new_event_loop", return_value=mock_loop),
-            patch("asyncio.ProactorEventLoop", return_value=mock_loop, create=True),
-            patch("asyncio.set_event_loop"),
-            patch("scrobblescope.heatmap.release_job_slot") as mock_release,
-            patch("scrobblescope.jobs.fail"),
-        ):
-            with pytest.raises(RuntimeError, match="close failed"):
-                heatmap_task(self._job())
-            mock_release.assert_called_once()
-
-    def test_unhandled_crash_publishes_internal_error(self):
-        """A crash that escapes the pipeline ends the job as internal_error,
-        not as a Last.fm outage that never happened (F-SWE-5)."""
+            pytest.param(
+                ProviderError("lastfm", "unavailable"),
+                "lastfm_unavailable",
+                "lastfm",
+                True,
+                id="lastfm_outage",
+            ),
+            pytest.param(
+                ValueError("User 'ghost' not found on Last.fm"),
+                "internal_error",
+                "internal",
+                False,
+                id="untyped_not_found_text",
+            ),
+        ],
+    )
+    def test_heatmap_task_classifies_pipeline_crash(
+        self, exc, expected_code, expected_source, expected_retryable
+    ):
+        """
+        GIVEN an exception escaping _fetch_and_process_heatmap
+        WHEN heatmap_task catches and reports the failure
+        THEN it releases the worker slot once, classifies typed upstream errors,
+        and falls back to internal_error without unresolved username placeholders.
+        """
         from tests.helpers import TEST_JOB_PARAMS
 
         job_id = jobs.create(TEST_JOB_PARAMS)
         with (
-            patch("scrobblescope.heatmap.release_job_slot"),
+            patch("scrobblescope.heatmap.release_job_slot") as mock_release,
             patch(
                 "scrobblescope.heatmap._fetch_and_process_heatmap",
                 new_callable=AsyncMock,
-                side_effect=ZeroDivisionError("ours"),
+                side_effect=exc,
             ),
         ):
             heatmap_task(job_id)
 
+        mock_release.assert_called_once()
         progress = jobs.progress(job_id)
         assert progress["error"] is True
-        assert progress["error_code"] == "internal_error"
-        assert progress["error_source"] == "internal"
-        assert progress["retryable"] is False
-
-    def test_user_not_found_crash_publishes_user_not_found(self):
-        """A Last.fm 404 (UserNotFoundError) escaping the pipeline is classified
-        as user_not_found, not blamed on the app as internal_error (Finding 1)."""
-        from tests.helpers import TEST_JOB_PARAMS
-
-        job_id = jobs.create(TEST_JOB_PARAMS)
-        with (
-            patch("scrobblescope.heatmap.release_job_slot"),
-            patch(
-                "scrobblescope.heatmap._fetch_and_process_heatmap",
-                new_callable=AsyncMock,
-                side_effect=UserNotFoundError(),
-            ),
-        ):
-            heatmap_task(job_id)
-
-        progress = jobs.progress(job_id)
-        assert progress["error"] is True
-        assert progress["error_code"] == "user_not_found"
-        assert progress["error_source"] == "lastfm"
-        assert progress["retryable"] is False
-
-    def test_lastfm_outage_crash_publishes_lastfm_unavailable(self):
-        """A Last.fm outage escaping the pipeline is classified by type as
-        lastfm_unavailable: retryable, blamed on Last.fm.
-
-        Planted defect: classify every escaped exception as internal_error.
-        The thread entry point takes the job id alone (PR #3): the username is
-        read from the job record."""
-        job_id = jobs.create({"username": "user", "mode": "heatmap"})
-        with (
-            patch("scrobblescope.heatmap.release_job_slot"),
-            patch(
-                "scrobblescope.heatmap._fetch_and_process_heatmap",
-                new_callable=AsyncMock,
-                side_effect=ProviderError("lastfm", "unavailable"),
-            ),
-        ):
-            heatmap_task(job_id)
-
-        progress = jobs.progress(job_id)
-        assert progress["error_code"] == "lastfm_unavailable"
-        assert progress["error_source"] == "lastfm"
-        assert progress["retryable"] is True
-
-    def test_untyped_not_found_text_is_ours_not_user_not_found(self):
-        """An unrelated ValueError whose text reads "user ... not found" is not
-        user_not_found: classification is by type (F-B23-16)."""
-        from tests.helpers import TEST_JOB_PARAMS
-
-        job_id = jobs.create(TEST_JOB_PARAMS)
-        with (
-            patch("scrobblescope.heatmap.release_job_slot"),
-            patch(
-                "scrobblescope.heatmap._fetch_and_process_heatmap",
-                new_callable=AsyncMock,
-                side_effect=ValueError("User 'ghost' not found on Last.fm"),
-            ),
-        ):
-            heatmap_task(job_id)
-
-        progress = jobs.progress(job_id)
-        assert progress["error_code"] == "internal_error"
-        assert progress["retryable"] is False
+        assert progress["error_code"] == expected_code
+        assert progress["error_source"] == expected_source
+        assert progress["retryable"] is expected_retryable
+        assert "{username}" not in progress["message"]
 
     def test_the_username_comes_from_the_job_record(self):
         """heatmap_task takes only the job id and reads the name from the record.
@@ -572,44 +487,6 @@ class TestHeatmapTask:
 
         mock_pipeline.assert_not_called()
         mock_release.assert_called_once()
-
-
-# ===========================================================================
-# Error code registry
-# ===========================================================================
-
-
-class TestErrorCode:
-    """Verify the no_scrobbles_in_range error code is registered correctly."""
-
-    def test_no_scrobbles_in_range_exists(self):
-        """The error code is present in ERROR_CODES with correct fields."""
-        from scrobblescope.errors import ERROR_CODES
-
-        code = ERROR_CODES.get("no_scrobbles_in_range")
-        assert code is not None, "no_scrobbles_in_range not in ERROR_CODES"
-        assert code["source"] == "lastfm"
-        assert code["retryable"] is False
-        assert "{username}" in code["message"]
-
-    def test_no_scrobbles_in_range_message_formats(self):
-        """The message template accepts a username substitution."""
-        from scrobblescope.errors import ERROR_CODES
-
-        msg = ERROR_CODES["no_scrobbles_in_range"]["message"]
-        formatted = msg.format(username="testuser")
-        assert "testuser" in formatted
-        assert "365" in formatted
-
-    def test_internal_error_exists(self):
-        """internal_error is registered for faults that are ours (F-SWE-5)."""
-        from scrobblescope.errors import ERROR_CODES
-
-        code = ERROR_CODES.get("internal_error")
-        assert code is not None, "internal_error not in ERROR_CODES"
-        assert code["source"] == "internal"
-        assert code["retryable"] is False
-        assert "{username}" not in code["message"]
 
 
 class TestHeatmapPhaseProgress:

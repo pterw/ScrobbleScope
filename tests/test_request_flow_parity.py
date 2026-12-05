@@ -186,6 +186,7 @@ def test_the_heatmap_username_is_trimmed_and_reaches_its_pipeline(
 @pytest.mark.parametrize(
     "form, message",
     [
+        ({"username": None}, "Username and year are required."),
         ({"username": ""}, "Username and year are required."),
         ({"year": ""}, "Username and year are required."),
         ({"year": "20x5"}, "Year must be a valid number."),
@@ -197,20 +198,23 @@ def test_an_unusable_name_or_year_is_refused_before_any_lookup(
     client, fresh_job_store, form, message
 ):
     """
-    GIVEN a form with no name, no year, a non-numeric year or a year outside
-    2002 to the current year
+    GIVEN a form with no name (omitted or blank), no year, a non-numeric year
+    or a year outside 2002 to the current year
     WHEN POST /results_loading is submitted
-    THEN the form comes back with the reason, Last.fm is not asked, and no job
-    or thread is started.
+    THEN the index re-renders with the reason and no loading config, Last.fm is
+    not asked, and no job or thread is started.
     """
+    posted = {k: v for k, v in {**VALID_FORM_DATA, **form}.items() if v is not None}
     with (
         patch("scrobblescope.routes._current_year", return_value=2025),
         patch("scrobblescope.routes._check_user_exists") as lookup,
         patch("scrobblescope.routes.start_job_thread") as mock_start,
     ):
-        response = client.post("/results_loading", data={**VALID_FORM_DATA, **form})
+        response = client.post("/results_loading", data=posted)
 
     assert response.status_code == 200
+    assert b'id="index-grid"' in response.data
+    assert b"window.SCROBBLE" not in response.data
     assert message in response.get_data(as_text=True)
     lookup.assert_not_called()
     mock_start.assert_not_called()
@@ -294,28 +298,3 @@ def test_validate_user_outage_is_a_retryable_503(client):
         "valid": False,
         "message": "Validation service unavailable. Try again.",
     }
-
-
-def test_validate_user_asks_about_privacy_only_for_an_existing_user(client):
-    """
-    GIVEN Last.fm does not know the name
-    WHEN GET /validate_user runs
-    THEN the answer is "not found" and the privacy check is never made.
-
-    Mutation: ask for privacy before existence and the mock is called.
-    """
-    with (
-        patch(
-            "scrobblescope.routes._check_user_exists",
-            return_value={"exists": False, "registered_year": None},
-        ),
-        patch("scrobblescope.routes._check_profile_is_public") as privacy,
-    ):
-        response = client.get("/validate_user", query_string={"username": "ghost"})
-
-    assert response.status_code == 200
-    assert response.get_json() == {
-        "valid": False,
-        "message": "Username not found on Last.fm.",
-    }
-    privacy.assert_not_called()

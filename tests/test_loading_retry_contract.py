@@ -34,10 +34,6 @@ def _posted_names() -> set[str]:
     return set(re.findall(r"createHiddenInput\('(\w+)'", js[start:]))
 
 
-def test_route_fields_are_found():
-    assert "include_unmatched" in FORM_FIELDS and len(FORM_FIELDS) == 10
-
-
 def test_every_route_field_is_in_the_loading_config():
     missing = set(FORM_FIELDS) - NOT_CONFIG - _config_keys()
     assert not missing, f"loading.html scrobble-config lacks {sorted(missing)}"

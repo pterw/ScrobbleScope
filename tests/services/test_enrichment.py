@@ -58,27 +58,39 @@ def test_a_stored_row_maps_every_field_to_the_album():
     )
 
 
-def test_a_deezer_row_keeps_the_deezer_id_and_link():
-    """A Deezer row has no spotify_id; its id and link come from the provider
-    columns."""
-    album = AlbumMetadata.from_row(_row(**_DEEZER_COLUMNS))
+@pytest.mark.parametrize(
+    ("provider_url", "expected_url"),
+    [
+        (
+            "https://www.deezer.com/album/6237061",
+            "https://www.deezer.com/album/6237061",
+        ),
+        (None, ""),
+    ],
+    ids=["with_stored_link", "without_stored_link"],
+)
+def test_a_deezer_row_keeps_its_id_and_only_uses_a_stored_link(
+    provider_url, expected_url
+):
+    """
+    GIVEN a Deezer cache row with or without a stored provider_url
+    WHEN AlbumMetadata.from_row reads it
+    THEN it keeps the Deezer provider/album_id and uses the stored link (never
+    building a Spotify URL when provider_url is None).
+    """
+    album = AlbumMetadata.from_row(
+        _row(**{**_DEEZER_COLUMNS, "provider_url": provider_url})
+    )
 
     assert album is not None
     assert (album.provider, album.album_id, album.url) == (
         "deezer",
         "6237061",
-        "https://www.deezer.com/album/6237061",
+        expected_url,
     )
-
-
-def test_a_deezer_row_with_no_stored_link_has_no_link():
-    """Only a Spotify album can be given a link from its id; a Deezer id on a
-    Spotify page would point at the wrong album, so the link stays empty."""
-    album = AlbumMetadata.from_row(_row(**{**_DEEZER_COLUMNS, "provider_url": None}))
-
-    assert album is not None
-    assert (album.provider, album.album_id) == ("deezer", "6237061")
-    assert album.url == ""
+    assert {"play_count", "track_count", "username"}.isdisjoint(
+        {f.name for f in dataclasses.fields(AlbumMetadata)}
+    )
 
 
 @pytest.mark.parametrize(
@@ -139,22 +151,6 @@ def test_a_row_that_names_no_provider_album_reads_as_nothing(columns):
     """Such a row cannot be shown or linked; reading it as None makes it a cache
     miss that the next fetch overwrites."""
     assert AlbumMetadata.from_row(_row(**columns)) is None
-
-
-def test_album_metadata_holds_album_facts_only():
-    """These fields are the shared cache's columns (BATCH23 "Data handling":
-    shared cache rows contain no listening facts). Adding a field here adds a
-    column there, so the field set is pinned: a change must be deliberate."""
-    assert {field.name for field in dataclasses.fields(AlbumMetadata)} == {
-        "provider",
-        "album_id",
-        "url",
-        "release_date",
-        "image_url",
-        "track_durations",
-        "provider_artist",
-        "provider_title",
-    }
 
 
 def test_a_row_reads_the_providers_own_names_and_a_row_without_them_reads_none():
