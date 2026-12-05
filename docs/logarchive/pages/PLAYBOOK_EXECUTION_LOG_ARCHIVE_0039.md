@@ -1,6 +1,19 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0039
 
+### 2026-12-05 - Pin the unavailable verdict and fix the precheck docstring
+
+Side task, no batch tag, branch `fix/s1-lastfm-call-path` (plan
+`docs/superpowers/plans/2026-12-04-s1-lastfm-call-path.md`, Task 1 review
+fix round 1): the `check_lastfm_user` docstring now says a refused
+`ProviderError` gives `REFUSED` and every other lookup failure gives
+`UNAVAILABLE`. `tests/test_precheck.py` gains one row sending
+`ProviderError("lastfm", "unavailable")` through the pre-check (green at
+BASE, red when "unavailable" is read as refused) and drops a tautological
+enum assert. The review's Minor about pinning the `log_failure` call is
+not fixed, by controller ruling (it would be a mock-call-only test).
+Validation: `pytest -q` -- **3176 passed** (the `[test_count]` pin).
+
 ### 2026-12-05 - Add the refused Last.fm verdict and its error code
 
 Side task, no batch tag, branch `fix/s1-lastfm-call-path` (plan

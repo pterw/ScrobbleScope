@@ -239,6 +239,26 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Plan S2: documentation accuracy and root hygiene
+
+Side task, no batch tag, branch `docs/s2-readme-diagrams`: adds the plan
+`docs/superpowers/plans/2026-12-05-s2-docs-and-root-hygiene.md` for the work
+order's S2 card, widened by the owner on 2026-12-05. It covers README prose
+and the owner's two security sections, higher-resolution screenshots, the
+architecture diagrams, the control-plane story in `docs/DEVELOPMENT.md`,
+moving four root documents (`CONTRIBUTING.md` and `CODE_OF_CONDUCT.md` to
+`.github/`, `DEPLOY.md` and `DEVELOPMENT.md` to `docs/`) and PLAYBOOK
+bookkeeping. A docs task wrote the plan; one review and two fix rounds
+followed. Every task carries checkbox steps, its own acceptance commands and
+a route for a harness other than Claude, so any agent can finish it. Two
+outside reads come before execution, which runs in a fresh session.
+
+Deviations: none.
+
+Validation: docs only. `doc_state_sync.py --check` and pre-commit pass; the
+suite was not re-run for a plan (**3136 passed** at session start on
+`2a19317b`).
+
 ### 2026-12-05 - Drop per-loop limiters whose event loop has closed
 
 Side task, no batch tag, branch `fix/s1-lastfm-call-path` (Codex P2 on
@@ -305,16 +325,3 @@ Deviations: the entry lands one commit after the bookkeeping it describes.
 
 Validation: `pytest -q` -- **3185 passed** (3176 plus nine route cases; the
 landing gate-runner runs the scoped gates).
-
-### 2026-12-05 - Pin the unavailable verdict and fix the precheck docstring
-
-Side task, no batch tag, branch `fix/s1-lastfm-call-path` (plan
-`docs/superpowers/plans/2026-12-04-s1-lastfm-call-path.md`, Task 1 review
-fix round 1): the `check_lastfm_user` docstring now says a refused
-`ProviderError` gives `REFUSED` and every other lookup failure gives
-`UNAVAILABLE`. `tests/test_precheck.py` gains one row sending
-`ProviderError("lastfm", "unavailable")` through the pre-check (green at
-BASE, red when "unavailable" is read as refused) and drops a tautological
-enum assert. The review's Minor about pinning the `log_failure` call is
-not fixed, by controller ruling (it would be a mock-call-only test).
-Validation: `pytest -q` -- **3176 passed** (the `[test_count]` pin).
