@@ -1,6 +1,43 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0038
 
+### 2026-12-05 - Sync clean execution-log archive from gemini/s6-templates-frontend (S6b)
+
+Side task, no batch tag, branch `gemini/s6-routes-requests` (Codex review stack sync): merged clean execution-log archive from `gemini/s6-templates-frontend` and reconciled the non-current Section 4 entries without code or test edits.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3078 passed** (pinned count unchanged, docs-only archive sync); `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next: continue bottom-up stack sync and verification.
+
+### 2026-12-05 - Guard pre-check, capacity, and form refusal details (S6b)
+
+Side task, no batch tag, branch `gemini/s6-routes-requests` (PR #305 audit
+follow-up): synced `gemini/s6-templates-frontend` (`88320036`) and addressed
+Codex outside-read audit gaps across four test modules. In
+`tests/test_album_request_flow.py`, added
+`test_a_pre_check_outage_refuses_retryably_and_starts_nothing` (checking no
+slot, thread, or job starts on exists/privacy errors) and
+`test_missing_or_private_user_refuses_with_200_and_starts_nothing`
+(checking HTTP 200 copy, existence short-circuiting, privacy arg, and no
+slot/thread/job). In `tests/test_routes.py`, added
+`test_validate_user_rejects_missing_or_private_user_with_200` (HTTP 200,
+valid=False, copy, short-circuit) and added `INDEX_HEADLINE`/no-config and
+`error=True`/`retryable=True` checks to
+`test_capacity_refusal_states_the_configured_cap`. In
+`tests/test_request_flow_parity.py`, added the omitted-username case plus
+`id="index-grid"` and no `window.SCROBBLE` checks to
+`test_an_unusable_name_or_year_is_refused_before_any_lookup`. In
+`tests/test_album_request.py`, added a duplicate-free check on
+`FORM_FIELDS`.
+
+Deviations: per owner runtime instruction, validated locally with focused
+tests on the edited group (`tests/test_album_request.py`,
+`tests/test_album_request_flow.py`, `tests/test_request_flow_parity.py`,
+`tests/test_routes.py`) rather than re-running Playwright/browser tests
+locally; full suite runs in CI.
+
+Validation: `pytest -q` -- **3078 passed** (3078 collected via `--collect-only`; focused group tests ran 283/283 green); `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next: verify CI, Codacy, and `@codex review` across all 8 stacked S6b PRs (#296-#302, #305).
+
 ### 2026-12-05 - Lean route, request-flow, and app-factory tests (S6b)
 
 Side task, no batch tag, branch `gemini/s6-routes-requests`, stacked on

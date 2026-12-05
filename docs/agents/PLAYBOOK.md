@@ -239,6 +239,44 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Cancel superseded PR runs and report every checks failure
+
+Side task, no batch tag, branch `ci/s4a-quick-wins` (plan
+`docs/superpowers/plans/2026-12-04-s4a-ci-quick-wins.md`, Task 1, landed as
+`8a7763e7`): `.github/workflows/test.yml` gains a workflow-level
+`concurrency` group keyed by pull request number for `pull_request` events
+and by run id otherwise, with `cancel-in-progress` only for pull requests,
+so a newer push cancels the superseded run and a run on `main` is never
+cancelled or queued. The four `checks` steps after "Run pre-commit checks"
+run under `if: ${{ !cancelled() }}`, so a lint failure no longer hides the
+test results; `quality-gate` keeps `if: always()`.
+`tests/test_ci_workflows.py` pins the group keys, the pull-request-only
+cancel, the guard on every step after pre-commit, and that the aggregator
+still runs after a cancel. Plan Task 1 boxes ticked; acceptance (a) and (b)
+wait on the pull request's CI.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3174 passed** (3169 plus the five new cases in
+`tests/test_ci_workflows.py`; the landing gate-runner runs the scoped gates).
+
+### 2026-12-05 - Plan the S4a CI quick wins
+
+Side task, no batch tag, branch `ci/s4a-quick-wins` (work order
+`docs/superpowers/specs/2026-12-04-backlog-assessment-design.md`, card S4a):
+adds the reviewed plan
+`docs/superpowers/plans/2026-12-04-s4a-ci-quick-wins.md`. One task: a
+PR-only `concurrency` group with `cancel-in-progress`, so a newer push to a
+pull request cancels its superseded run, and `if: ${{ !cancelled() }}` on the
+`checks` steps after pre-commit, so one run reports every failure; the
+`quality-gate` aggregator is unchanged. Docs only; the plan is the branch's
+first commit.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
+was not re-run, docs only).
+
 ### 2026-12-05 - Close the findings mirror, add issue forms and Dependabot
 
 Side task, no batch tag, branch `chore/s0-housekeeping` (plan
@@ -278,40 +316,3 @@ Deviations: none.
 
 Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
 was not re-run, docs only).
-
-### 2026-12-05 - Sync clean execution-log archive from gemini/s6-templates-frontend (S6b)
-
-Side task, no batch tag, branch `gemini/s6-routes-requests` (Codex review stack sync): merged clean execution-log archive from `gemini/s6-templates-frontend` and reconciled the non-current Section 4 entries without code or test edits.
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3078 passed** (pinned count unchanged, docs-only archive sync); `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next: continue bottom-up stack sync and verification.
-
-### 2026-12-05 - Guard pre-check, capacity, and form refusal details (S6b)
-
-Side task, no batch tag, branch `gemini/s6-routes-requests` (PR #305 audit
-follow-up): synced `gemini/s6-templates-frontend` (`88320036`) and addressed
-Codex outside-read audit gaps across four test modules. In
-`tests/test_album_request_flow.py`, added
-`test_a_pre_check_outage_refuses_retryably_and_starts_nothing` (checking no
-slot, thread, or job starts on exists/privacy errors) and
-`test_missing_or_private_user_refuses_with_200_and_starts_nothing`
-(checking HTTP 200 copy, existence short-circuiting, privacy arg, and no
-slot/thread/job). In `tests/test_routes.py`, added
-`test_validate_user_rejects_missing_or_private_user_with_200` (HTTP 200,
-valid=False, copy, short-circuit) and added `INDEX_HEADLINE`/no-config and
-`error=True`/`retryable=True` checks to
-`test_capacity_refusal_states_the_configured_cap`. In
-`tests/test_request_flow_parity.py`, added the omitted-username case plus
-`id="index-grid"` and no `window.SCROBBLE` checks to
-`test_an_unusable_name_or_year_is_refused_before_any_lookup`. In
-`tests/test_album_request.py`, added a duplicate-free check on
-`FORM_FIELDS`.
-
-Deviations: per owner runtime instruction, validated locally with focused
-tests on the edited group (`tests/test_album_request.py`,
-`tests/test_album_request_flow.py`, `tests/test_request_flow_parity.py`,
-`tests/test_routes.py`) rather than re-running Playwright/browser tests
-locally; full suite runs in CI.
-
-Validation: `pytest -q` -- **3078 passed** (3078 collected via `--collect-only`; focused group tests ran 283/283 green); `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next: verify CI, Codacy, and `@codex review` across all 8 stacked S6b PRs (#296-#302, #305).

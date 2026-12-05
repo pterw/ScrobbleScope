@@ -12,6 +12,13 @@ on:
   # Note this trigger only becomes usable once it is on the default branch.
   workflow_dispatch:
 
+# A newer push to a pull request cancels its superseded run and frees the
+# runner. Pushes and manual runs get a group of their own (the run id), so a
+# run on main is never cancelled or queued.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Decides whether the browser job can be skipped. Only a pull request can be
   # docs-only, and it is judged on the whole pull request against its base:
@@ -133,14 +140,17 @@ jobs:
       # asks for reproducibility to be measured. This printed digest is
       # what lets the two be compared by eye, from the logs, months apart.
       - name: Print committed Tailwind CSS digest
+        if: ${{ !cancelled() }}
         run: |
           sha256sum static/css/tailwind.css
 
       - name: Run Tests with Coverage
+        if: ${{ !cancelled() }}
         run: |
           pytest -m "not browser" --cov=scrobblescope --cov-report=xml --cov-fail-under=70
 
       - name: Upload coverage report
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: coverage-xml
@@ -148,6 +158,7 @@ jobs:
           retention-days: 14
 
       - name: Security audit (pip-audit)
+        if: ${{ !cancelled() }}
         uses: pypa/gh-action-pip-audit@1220774d901786e6f652ae159f7b6bc8fea6d266 # v1.1.0
         with:
           inputs: requirements.txt requirements-dev.txt
