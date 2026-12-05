@@ -126,14 +126,13 @@ class TestFetchAndProcessHeatmap:
         """
         GIVEN a complete or partial Last.fm fetch that yields zero plays
         WHEN _fetch_and_process_heatmap runs
-        THEN partial fetches still record partial_data_warning and both fail with no_scrobbles_in_range.
+        THEN partial fetches still record partial_data_warning and both fail with
+        non-retryable no_scrobbles_in_range, listener name, and 365-day copy.
         """
+        job_id = jobs.create({"username": "emptyuser", "mode": "heatmap"})
         with (
             patch("scrobblescope.heatmap.cleanup_expired_cache"),
             patch("scrobblescope.jobs.expire_stale"),
-            patch("scrobblescope.jobs.start"),
-            patch("scrobblescope.jobs.advance"),
-            patch("scrobblescope.jobs.record_stat") as mock_stat,
             patch(
                 "scrobblescope.heatmap.fetch_scrobbles",
                 new_callable=AsyncMock,
@@ -141,19 +140,18 @@ class TestFetchAndProcessHeatmap:
                     [], expected=expected_pages, received=received_pages
                 ),
             ),
-            patch("scrobblescope.jobs.fail") as mock_error,
-            patch("scrobblescope.jobs.succeed") as mock_results,
         ):
-            await _fetch_and_process_heatmap("job-3", "emptyuser")
+            await _fetch_and_process_heatmap(job_id, "emptyuser")
 
-        warning_calls = [
-            c for c in mock_stat.call_args_list if c[0][1] == "partial_data_warning"
-        ]
-        assert len(warning_calls) == (1 if expect_warning else 0)
-        mock_error.assert_called_once_with(
-            "job-3", "no_scrobbles_in_range", username="emptyuser"
-        )
-        mock_results.assert_not_called()
+        progress = jobs.progress(job_id)
+        assert progress["error"] is True
+        assert progress["error_code"] == "no_scrobbles_in_range"
+        assert progress["error_source"] == "lastfm"
+        assert progress["retryable"] is False
+        assert "emptyuser" in progress["message"]
+        assert "365" in progress["message"]
+        assert jobs.context(job_id)["results"] == []
+        assert ("partial_data_warning" in progress.get("stats", {})) is expect_warning
 
     @pytest.mark.asyncio
     async def test_happy_path_stores_correct_result_dict(self):
@@ -435,13 +433,14 @@ class TestHeatmapTask:
         """
         GIVEN an exception escaping _fetch_and_process_heatmap
         WHEN heatmap_task catches and reports the failure
-        THEN it classifies typed upstream errors and falls back to internal_error by type only.
+        THEN it releases the worker slot once, classifies typed upstream errors,
+        and falls back to internal_error without unresolved username placeholders.
         """
         from tests.helpers import TEST_JOB_PARAMS
 
         job_id = jobs.create(TEST_JOB_PARAMS)
         with (
-            patch("scrobblescope.heatmap.release_job_slot"),
+            patch("scrobblescope.heatmap.release_job_slot") as mock_release,
             patch(
                 "scrobblescope.heatmap._fetch_and_process_heatmap",
                 new_callable=AsyncMock,
@@ -450,11 +449,13 @@ class TestHeatmapTask:
         ):
             heatmap_task(job_id)
 
+        mock_release.assert_called_once()
         progress = jobs.progress(job_id)
         assert progress["error"] is True
         assert progress["error_code"] == expected_code
         assert progress["error_source"] == expected_source
         assert progress["retryable"] is expected_retryable
+        assert "{username}" not in progress["message"]
 
     def test_the_username_comes_from_the_job_record(self):
         """heatmap_task takes only the job id and reads the name from the record.

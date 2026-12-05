@@ -239,6 +239,35 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Guard pre-check, capacity, and form refusal details (S6b)
+
+Side task, no batch tag, branch `gemini/s6-routes-requests` (PR #305 audit
+follow-up): synced `gemini/s6-templates-frontend` (`88320036`) and addressed
+Codex outside-read audit gaps across four test modules. In
+`tests/test_album_request_flow.py`, added
+`test_a_pre_check_outage_refuses_retryably_and_starts_nothing` (checking no
+slot, thread, or job starts on exists/privacy errors) and
+`test_missing_or_private_user_refuses_with_200_and_starts_nothing`
+(checking HTTP 200 copy, existence short-circuiting, privacy arg, and no
+slot/thread/job). In `tests/test_routes.py`, added
+`test_validate_user_rejects_missing_or_private_user_with_200` (HTTP 200,
+valid=False, copy, short-circuit) and added `INDEX_HEADLINE`/no-config and
+`error=True`/`retryable=True` checks to
+`test_capacity_refusal_states_the_configured_cap`. In
+`tests/test_request_flow_parity.py`, added the omitted-username case plus
+`id="index-grid"` and no `window.SCROBBLE` checks to
+`test_an_unusable_name_or_year_is_refused_before_any_lookup`. In
+`tests/test_album_request.py`, added a duplicate-free check on
+`FORM_FIELDS`.
+
+Deviations: per owner runtime instruction, validated locally with focused
+tests on the edited group (`tests/test_album_request.py`,
+`tests/test_album_request_flow.py`, `tests/test_request_flow_parity.py`,
+`tests/test_routes.py`) rather than re-running Playwright/browser tests
+locally; full suite runs in CI.
+
+Validation: `pytest -q` -- **3078 passed** (3078 collected via `--collect-only`; focused group tests ran 283/283 green); `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next: verify CI, Codacy, and `@codex review` across all 8 stacked S6b PRs (#296-#302, #305).
+
 ### 2026-12-05 - Lean route, request-flow, and app-factory tests (S6b)
 
 Side task, no batch tag, branch `gemini/s6-routes-requests`, stacked on
@@ -264,7 +293,25 @@ Deviations: none.
 Validation: `pytest -q` -- **3067 passed** (through `with_browser_lock.py`
 with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
 `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
-owner review and merge of stacked S6b PRs #296-#303 once final PR checks pass.
+owner review and merge of stacked S6b PRs #296-#302, #305 once final PR checks pass.
+
+### 2026-12-05 - Guard top-to-first ArrowDown step in stream key target (S6b)
+
+Side task, no batch tag, branch `gemini/s6-templates-frontend` (PR #302
+audit follow-up): synced `gemini/s6-orchestrator-pipeline` (`e7d5eee9`) and
+added `("ArrowDown", (0, 0), (0, 1))` to
+`test_stream_key_target_moves_one_step_and_clamps_at_each_edge` in
+`tests/frontend/test_heatmap_pure_functions.py` so top-to-first-layer entry
+remains explicitly covered alongside edge clamping.
+
+Deviations: per owner runtime instruction, validated locally with focused
+tests on the edited group (`tests/frontend/test_heatmap_pure_functions.py`,
+`tests/test_module_boundaries.py`, `tests/test_template_shell.py`,
+`tests/frontend/test_results_ranking_agreement.py`,
+`tests/test_design_snapshot.py`, `tests/test_requirements_split.py`)
+rather than re-running Playwright/browser tests locally; full suite runs in CI.
+
+Validation: `pytest -q` -- **3098 passed** (3098 collected via `--collect-only`; focused group tests ran 141/141 green); `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next: sync stack PR #305 and address its audit gaps.
 
 ### 2026-12-05 - Lean template, boundary, and heatmap pure tests (S6b)
 
@@ -302,113 +349,3 @@ Validation: `pytest -q` -- **3094 passed** (through `with_browser_lock.py`
 with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
 `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
 open the final S6b group PR once CI and Codex review complete.
-
-### 2026-12-04 - Tighten orchestrator and release-check tests (S6b)
-
-Side task, no batch tag, branch `gemini/s6-orchestrator-pipeline`, stacked
-on `gemini/s6-providers` (S6b Group 07 from the S6a audit of `866b4719`):
-tightened `tests/services/test_finish_album_job.py`,
-`tests/services/test_orchestrator_fetch_and_process.py`,
-`tests/services/test_orchestrator_fetch_spotify.py`,
-`tests/services/test_orchestrator_helpers.py`,
-`tests/services/test_orchestrator_process_albums.py`, and
-`tests/services/test_release_checks.py` (`tests/test_pipeline_integration.py`
-unchanged, 100% keep; 244 -> 227 node IDs, -17). In
-`test_finish_album_job.py`, removed duplicate
-`test_the_albums_choice_reaches_the_enrichment_tail` and consolidated the
-6-case `test_each_request_field_reaches_the_enrichment_tail` into one
-full-tuple assertion `test_all_request_fields_reach_the_enrichment_tail`. In
-`test_orchestrator_fetch_and_process.py`, merged the 4 pre-slice pipeline
-tests into `test_fetch_and_process_preslice_behaviour`, folded phase-clear
-checking from `test_fetch_and_process_lastfm_phase_callback` into
-`test_fetch_and_process_passes_progress_cb_to_lastfm`, and folded
-`release_job_slot` checks from `test_background_task_runs_single_event_loop`
-and `test_background_task_releases_slot_on_exception` into
-`test_background_task_runs_the_pipeline_with_the_job_records_parameters`
-and `test_background_task_crash_publishes_internal_error`. In
-`test_orchestrator_fetch_spotify.py`, removed duplicates
-`test_run_spotify_search_phase_progress_stays_in_20_to_40_range` (guarded by
-`test_fetch_spotify_misses_reports_search_progress`),
-`test_one_answered_spotify_search_keeps_the_job_alive_when_deezer_has_nothing`
-(guarded by
-`test_a_mixed_zero_result_run_succeeds_and_each_album_keeps_its_own_reason`),
-and `test_a_run_where_spotify_cannot_answer_any_search_still_fails_retryable`
-(guarded by
-`test_spotify_answering_no_search_and_deezer_matching_nothing_fails_retryable`
-and `test_a_run_whose_every_detail_call_fails_publishes_spotify_unavailable`).
-In `test_orchestrator_helpers.py`, kept
-`test_get_user_friendly_reason_corrected_wording_covers_every_scope` (sole
-coverage for `previous`/`decade`/`custom` branches), removed 2 duplicate
-cases from `test_matches_release_criteria_parity_before_release_window`,
-merged the 5 `_apply_pre_slice` tests into
-`test_apply_pre_slice_caps_and_limits`, merged the 2 order-independence
-tests into `test_apply_pre_slice_is_independent_of_input_order`, and folded
-`test_classify_exception_to_error_code_spotify_rate_limited` and
-`test_classify_exception_to_error_code_user_not_found` into
-`test_classify_exception_to_error_code_typed_failures`. In
-`test_orchestrator_process_albums.py`, removed duplicates
-`test_process_albums_raises_when_no_token_and_deezer_also_fails` (guarded
-by `test_process_albums_all_misses_token_failure_raises`) and
-`test_process_albums_persists_a_spotify_row_through_the_contract` after
-strengthening `test_process_albums_cache_miss_fetches_and_persists` with
-full `AlbumMetadata` equality. In `test_release_checks.py`, consolidated
-`test_window_end_per_release_scope` and
-`test_window_end_returns_none_on_unusable_inputs` into
-`test_window_end_parity_before_release_window` (dropping 1 duplicate row
-and keeping 17 unique cases), folded order/confirmed/`moved_out` checks
-from `test_run_release_checks_confirms_and_moves_out_without_dropping_results`
-into `test_run_release_checks_records_the_date_behind_each_outcome`, and
-merged the 2 enqueue skip-log tests into
-`test_enqueue_release_check_logs_skip_reason`.
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3111 passed** (through `with_browser_lock.py`
-with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
-`pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
-open the next S6b group PR once CI and Codex review complete.
-
-### 2026-12-04 - Tighten provider service tests (S6b)
-
-Side task, no batch tag, branch `gemini/s6-providers`, stacked on
-`gemini/s6-cache-db-repos` (S6b Group 06 from the S6a audit of `866b4719`):
-tightened `tests/services/test_deezer_service.py`,
-`tests/services/test_enrichment.py`, `tests/services/test_lastfm_logic.py`,
-`tests/services/test_musicbrainz_service.py`, and
-`tests/services/test_spotify_service.py` (`tests/test_provider_fixtures.py`
-unchanged, 100% keep; 191 -> 187 node IDs, -4). In
-`test_deezer_service.py`, merged the null-title and missing-title-key track
-skip checks into `test_fetch_deezer_album_skips_tracks_without_string_title`,
-and merged HTTP 200 code 4 and HTTP 429 exhaustion checks into
-`test_search_deezer_album_raises_rate_limited_when_throttled_every_attempt`.
-In `test_enrichment.py`, merged the Deezer row URL checks into
-`test_a_deezer_row_keeps_its_id_and_only_uses_a_stored_link` and removed
-dataclass field constant pin `test_album_metadata_holds_album_facts_only`
-(album-facts-only persistence guarded by
-`test_a_stored_row_carries_no_listening_fact`). In `test_lastfm_logic.py`,
-merged `test_fetch_top_albums_min_plays_filter` and
-`test_fetch_top_albums_min_tracks_filter` into
-`test_fetch_top_albums_excludes_albums_below_threshold`. In
-`test_musicbrainz_service.py`, merged the Lucene query formatting tests into
-`test_build_release_group_query`, merged the 4 candidate selection/score/
-mismatch/empty tests into
-`test_lookup_original_release_selects_matching_candidate`, merged the missing-
-contact and disabled-flag tests into `test_lookup_disabled_makes_no_request`,
-and removed duplicate
-`test_lookup_raises_when_musicbrainz_stays_throttled_not_no_match` (guarded by
-`test_exhausted_throttling_raises_and_caches_nothing[503-headers3-musicbrainz_unavailable]`).
-In `test_spotify_service.py`, folded `test_search_returns_none_on_empty_results`
-and `test_search_succeeds_on_first_try`'s `call_count == 1` check into
-`test_search_accepts_only_an_exact_artist_and_title_match`, removed the
-duplicate `Basspunk` self-titled case (guarded by the `audio stars` case),
-and de-flaked `test_job_threads_can_share_the_token_state_dict_without_error`
-against `FINDINGS.md` F-B23-47 by asserting non-None states and closed-loop
-pruning on `_token_states` deterministically while strengthening
-`test_a_finished_jobs_loop_is_released_by_the_next_token_fetch`.
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3128 passed** (through `with_browser_lock.py`
-with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
-`pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
-open the next S6b group PR once CI and Codex review complete.

@@ -189,6 +189,42 @@ def test_validate_user_rejects_invalid_username(client, query, expected_fragment
         assert expected_fragment in payload["message"]
 
 
+@pytest.mark.parametrize(
+    ("exists_result", "public_result", "expected_fragments", "expect_privacy_call"),
+    [
+        ({"exists": False, "registered_year": None}, True, ("not found",), False),
+        ({"exists": True, "registered_year": None}, False, ("private", "public"), True),
+    ],
+    ids=["missing", "private"],
+)
+def test_validate_user_rejects_missing_or_private_user_with_200(
+    client, exists_result, public_result, expected_fragments, expect_privacy_call
+):
+    """
+    GIVEN Last.fm reports a missing listener or an existing private profile
+    WHEN GET /validate_user is requested
+    THEN it responds HTTP 200 with valid=False, expected copy, and no privacy check for missing users.
+    """
+    with (
+        patch("scrobblescope.routes._check_user_exists", return_value=exists_result),
+        patch(
+            "scrobblescope.routes._check_profile_is_public", return_value=public_result
+        ) as privacy,
+    ):
+        response = client.get("/validate_user", query_string={"username": "flounder14"})
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["valid"] is False
+    message = payload["message"].lower()
+    for fragment in expected_fragments:
+        assert fragment in message
+    if expect_privacy_call:
+        privacy.assert_called_once_with("flounder14")
+    else:
+        privacy.assert_not_called()
+
+
 def test_results_complete_renders_no_matches_for_empty_results(client):
     """A completed job with empty results should render the no-matches UI."""
     job_id = jobs.create(
@@ -2554,10 +2590,15 @@ def test_capacity_refusal_states_the_configured_cap(
 
     assert response.status_code == expected_status
     if expected_status == 200:
+        assert INDEX_HEADLINE in response.data
+        assert b"window.SCROBBLE" not in response.data
         assert b"Too many requests in progress" in response.data
         assert b"all 7 search slots are busy" in response.data
     else:
-        assert "all 7 search slots are busy" in response.get_json()["message"]
+        payload = response.get_json()
+        assert payload["error"] is True
+        assert payload["retryable"] is True
+        assert "all 7 search slots are busy" in payload["message"]
 
 
 #: The official Spotify icon files (F-B21-60), committed byte-for-byte from

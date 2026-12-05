@@ -1293,6 +1293,7 @@ KEY_DIMS = {"weeks": 5, "layers": 4}
     [
         ("ArrowRight", (2, 1), (3, 1)),
         ("ArrowLeft", (2, 1), (1, 1)),
+        ("ArrowDown", (0, 0), (0, 1)),  # top layer moves down to the first layer
         ("ArrowDown", (2, 1), (2, 2)),
         ("ArrowUp", (2, 1), (2, 0)),
         ("Home", (3, 2), (0, 2)),
