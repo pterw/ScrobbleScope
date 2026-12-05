@@ -294,8 +294,8 @@ Behaviour: decisions 1 to 4, 7 and 8.
 
 Behaviour: decision 6's route branches, plus the docs ruling. The docs are folded in here because they are too small for their own review, and this task's Touches are disjoint from Task 2's.
 
-- [ ] **Read and confirm.** Read the three routes' verdict code and `tests/test_precheck_routes.py`.
-- [ ] **RED.** In `tests/test_precheck_routes.py`:
+- [x] **Read and confirm.** Read the three routes' verdict code and `tests/test_precheck_routes.py`.
+- [x] **RED.** In `tests/test_precheck_routes.py`:
   - Add two `ANSWERS` rows, using `ProviderError("lastfm", "refused")` as the lookup's side effect:
     - `"refused-on-existence"`, expected `"refused"`, with privacy not called;
     - `"refused-on-privacy"`, expected `"refused"`.
@@ -306,12 +306,12 @@ Behaviour: decision 6's route branches, plus the docs ruling. The docs are folde
 
     The existing "unavailable" branch must still require the unavailable text or `retryable is True`, so a refusal cannot pass as an outage.
   - Add one parametrized test, by route: "a verdict no route knows is refused retryably and starts nothing". It patches `scrobblescope.routes.precheck.check_lastfm_user` to return a `UserCheck` whose verdict is a stand-in enum member. Run it red against BASE: validate answers `valid: True`, album admits a job and heatmap answers private.
-- [ ] **GREEN.** Write the explicit `PUBLIC`, `MISSING`, `PRIVATE` and `REFUSED` branches and the one final retryable-503 branch in the three routes (decision 6). Update the `_refuse` docstring and `_validate_heatmap_user`'s docstring.
-- [ ] **Docs.** README, DEPLOY and `.env.example` each say, in one sentence near the key: the API key's owner needs an active Last.fm Pro subscription (since 2026-12-01), while visitors use free Last.fm accounts. Bump README's `Last updated:` line. No other README change, since that belongs to S2. The S2 card's "Add the Pro note" is satisfied here; the controller strikes it from S2's brief.
-- [ ] **Prove it bites.** Make each temporary change below, see the named test fail, then undo it:
+- [x] **GREEN.** Write the explicit `PUBLIC`, `MISSING`, `PRIVATE` and `REFUSED` branches and the one final retryable-503 branch in the three routes (decision 6). Update the `_refuse` docstring and `_validate_heatmap_user`'s docstring.
+- [x] **Docs.** README, DEPLOY and `.env.example` each say, in one sentence near the key: the API key's owner needs an active Last.fm Pro subscription (since 2026-12-01), while visitors use free Last.fm accounts. Bump README's `Last updated:` line. No other README change, since that belongs to S2. The S2 card's "Add the Pro note" is satisfied here; the controller strikes it from S2's brief.
+- [x] **Prove it bites.** Make each temporary change below, see the named test fail, then undo it:
   - drop the `REFUSED` branch from the heatmap route (the refused rows answer private, or "unclassified");
   - make validate's final branch return `valid: True` (the stand-in verdict row).
-- [ ] **Pre-commit and nested gate-run.** Write the patch and the report. The Handoff carries the side-task entry text, the closure of #293 and the commit subject `fix(routes): Refuse a refused key and note the Pro key in docs`. The commit body says why: a new verdict fell through to "valid", "private" or an admitted job, and the key's owner now needs Last.fm Pro (README, DEPLOY, `.env.example`).
+- [x] **Pre-commit and nested gate-run.** Write the patch and the report. The Handoff carries the side-task entry text, the closure of #293 and the commit subject `fix(routes): Refuse a refused key and note the Pro key in docs`. The commit body says why: a new verdict fell through to "valid", "private" or an admitted job, and the key's owner now needs Last.fm Pro (README, DEPLOY, `.env.example`).
 
 **Acceptance:**
 - all three routes refuse a refused lookup with a 503 and no "Try again" (heatmap `retryable: false`), and start no job;
