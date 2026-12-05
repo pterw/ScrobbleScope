@@ -71,7 +71,8 @@ old ID stays resolvable.
 ## Relationship to GitHub
 
 Findings are not mirrored to GitHub (owner ruling, 2026-09-25): the
-committed `docs/agents/FINDINGS.md` is the tracker. The issues labelled `finding` are a
-frozen 2026-08-22 snapshot, and this file wins over them. GitHub pull requests are a **review**
+committed `docs/agents/FINDINGS.md` is the tracker. The issues labelled `finding` are
+all closed, each linking its F-ID record. GitHub issues may also be bug or feature reports
+from outside; they are not findings. GitHub pull requests are a **review**
 surface, not a request surface: every change in this repo goes through a
 reviewed PR, so PRs are not triaged here.

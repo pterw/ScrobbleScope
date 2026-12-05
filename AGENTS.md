@@ -68,7 +68,7 @@ The binding architectural invariants every code change must hold. See
 8. `docs/agents/FINDINGS.md` -- read on demand only: your task names an F-* ID, you are
    about to raise a defect, or you are reviewing a diff. Raise a known
    defect again only with new evidence. Not mirrored to GitHub: the
-   `finding` issues are a frozen 2026-08-22 snapshot. Not part of the bootstrap set.
+   old `finding` issues are all closed, each linking its F-ID record. Not part of the bootstrap set.
 
 **Fast-path for Copilot comment jobs:** With no direct review-comment link,
 fetch comments first and check for actionable new `@copilot` comments --
