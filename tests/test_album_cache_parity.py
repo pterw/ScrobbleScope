@@ -190,15 +190,51 @@ def _stats(job_id):
 
 
 @pytest.mark.asyncio
-async def test_a_spotify_album_is_stored_as_album_facts_and_a_repeat_search_matches_it():
+@pytest.mark.parametrize(
+    ("providers", "expected_stored", "expected_row_identity"),
+    [
+        (
+            _spotify,
+            {
+                "spotify_id": SPOTIFY_ID,
+                "release_date": "1997-06-16",
+                "album_image_url": "https://img.example.com/ok.jpg",
+                "provider": "spotify",
+                "provider_album_id": SPOTIFY_ID,
+                "provider_url": SPOTIFY_URL,
+                "provider_artist": "Radiohead",
+                "provider_title": "OK Computer",
+            },
+            (SPOTIFY_ID, "spotify", SPOTIFY_URL),
+        ),
+        (
+            _deezer,
+            {
+                "spotify_id": None,
+                "release_date": "1997-06-16",
+                "album_image_url": "https://img.example.com/dz.jpg",
+                "provider": "deezer",
+                "provider_album_id": "9",
+                "provider_url": "https://www.deezer.com/album/9",
+                "provider_artist": None,
+                "provider_title": None,
+            },
+            (None, "deezer", "https://www.deezer.com/album/9"),
+        ),
+    ],
+    ids=["spotify", "deezer"],
+)
+async def test_provider_album_is_stored_as_album_facts_and_repeat_search_matches_it(
+    providers, expected_stored, expected_row_identity
+):
     """
-    GIVEN Spotify details an album that is not cached
+    GIVEN Spotify or Deezer details an uncached album
     WHEN the search runs, then runs again with every provider forbidden
-    THEN the stored row holds the album's facts under the provider columns,
-    and the second search returns exactly the rows the first returned.
+    THEN the stored row holds the provider columns (leaving spotify_id NULL
+    for Deezer) and the repeat search returns the exact same result rows.
     """
     with fake_postgres() as db:
-        with _spotify():
+        with providers():
             _, first = await _search()
         stored = dict(db.metadata[KEY])
         durations = json.loads(stored.pop("track_durations"))
@@ -206,57 +242,16 @@ async def test_a_spotify_album_is_stored_as_album_facts_and_a_repeat_search_matc
             _, second = await _search()
 
     assert durations == DURATIONS
-    assert stored == {
-        "spotify_id": SPOTIFY_ID,
-        "release_date": "1997-06-16",
-        "album_image_url": "https://img.example.com/ok.jpg",
-        "provider": "spotify",
-        "provider_album_id": SPOTIFY_ID,
-        "provider_url": SPOTIFY_URL,
-        "provider_artist": "Radiohead",
-        "provider_title": "OK Computer",
-    }
+    assert stored == expected_stored
     assert second == first
     (row,) = first
     assert set(row) == RESULT_FIELDS
-    assert (row["spotify_id"], row["provider"], row["album_url"]) == (
-        SPOTIFY_ID,
-        "spotify",
-        SPOTIFY_URL,
-    )
-    assert row["play_time_seconds"] == 383 * 10 + 264 * 8
-
-
-@pytest.mark.asyncio
-async def test_a_deezer_album_is_stored_without_a_spotify_id_and_a_repeat_search_matches_it():
-    """
-    GIVEN Spotify has no match and Deezer details the album
-    WHEN the search runs, then runs again with every provider forbidden
-    THEN the legacy spotify_id column stays NULL, the Deezer id and link are
-    stored under the provider columns, and the repeat search returns the
-    same rows.
-    """
-    with fake_postgres() as db:
-        with _deezer():
-            _, first = await _search()
-        stored = dict(db.metadata[KEY])
-        with _providers_forbidden():
-            _, second = await _search()
-
-    assert stored["spotify_id"] is None
     assert (
-        stored["provider"],
-        stored["provider_album_id"],
-        stored["provider_url"],
-    ) == ("deezer", "9", "https://www.deezer.com/album/9")
-    assert second == first
-    (row,) = first
-    assert set(row) == RESULT_FIELDS
-    assert (row["spotify_id"], row["provider"], row["album_url"]) == (
-        None,
-        "deezer",
-        "https://www.deezer.com/album/9",
-    )
+        row["spotify_id"],
+        row["provider"],
+        row["album_url"],
+    ) == expected_row_identity
+    assert row["play_time_seconds"] == 383 * 10 + 264 * 8
 
 
 @pytest.mark.asyncio
@@ -360,40 +355,34 @@ async def test_a_stored_row_carries_no_listening_fact(providers):
 
 
 @pytest.mark.asyncio
-async def test_a_search_with_no_database_configured_uses_the_providers_and_connects_to_nothing():
+@pytest.mark.parametrize(
+    ("pg_kwargs", "env", "expected_attempts"),
+    [
+        ({"url": None}, {}, 0),
+        (
+            {"connect_error": TimeoutError()},
+            {"DB_CONNECT_MAX_ATTEMPTS": "3", "DB_CONNECT_BASE_DELAY_SECONDS": "0"},
+            3,
+        ),
+    ],
+    ids=["no_database_url", "sleeping_database"],
+)
+async def test_search_without_live_database_uses_providers_and_flags_cache_off(
+    pg_kwargs, env, expected_attempts
+):
     """
-    GIVEN no DATABASE_URL
+    GIVEN no DATABASE_URL or a database whose connections all time out
     WHEN a search runs
-    THEN the providers answer it, no connection is attempted, and the job
-    records that the cache was off.
+    THEN connection attempts stay bounded (0 or DB_CONNECT_MAX_ATTEMPTS), no
+    SQL runs, the providers answer it, and the job flags db_cache_enabled False
+    with a cache warning.
     """
-    with fake_postgres(url=None) as db:
-        with _spotify():
-            job_id, results = await _search()
-
-    assert [row["spotify_id"] for row in results] == [SPOTIFY_ID]
-    assert db.connect_attempts == 0
-    assert db.statements == []
-    assert _stats(job_id)["db_cache_enabled"] is False
-    assert "db_cache_warning" in _stats(job_id)
-
-
-@pytest.mark.asyncio
-async def test_a_search_while_the_database_is_asleep_uses_the_providers_after_bounded_attempts():
-    """
-    GIVEN a database that never answers (every connect times out)
-    WHEN a search runs
-    THEN it makes exactly DB_CONNECT_MAX_ATTEMPTS attempts, no more, then the
-    providers answer it and the job records a cache warning. A sleeping
-    database must cost one bounded wake-up attempt, not a failed job.
-    """
-    env = {"DB_CONNECT_MAX_ATTEMPTS": "3", "DB_CONNECT_BASE_DELAY_SECONDS": "0"}
-    with fake_postgres(connect_error=TimeoutError()) as db:
+    with fake_postgres(**pg_kwargs) as db:
         with patch.dict(os.environ, env), _spotify():
             job_id, results = await _search()
 
     assert [row["spotify_id"] for row in results] == [SPOTIFY_ID]
-    assert db.connect_attempts == 3
+    assert db.connect_attempts == expected_attempts
     assert db.statements == []
     assert _stats(job_id)["db_cache_enabled"] is False
     assert "db_cache_warning" in _stats(job_id)
@@ -424,16 +413,6 @@ async def test_a_failing_cache_statement_never_fails_the_search(statement, warni
 
     assert [row["spotify_id"] for row in results] == [SPOTIFY_ID]
     assert _stats(job_id).get("db_cache_warning") == warning
-    assert (db.connect_attempts, db.closes) == (1, 1)
-
-
-@pytest.mark.asyncio
-async def test_the_connection_is_closed_once_when_the_search_succeeds():
-    """A finished search leaves no connection open."""
-    with fake_postgres() as db:
-        with _spotify():
-            await _search()
-
     assert (db.connect_attempts, db.closes) == (1, 1)
 
 

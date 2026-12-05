@@ -1,6 +1,21 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0037
 
+### 2026-12-04 - Put the pre-merge Gemini audit worktree on a named branch
+
+Side task, no batch tag, branch `docs/backlog-assessment` (Codex review of
+PR #295): the onboarding prompt's fallback, used while the work order is not
+yet on `main`, created Gemini's worktree on a detached HEAD, which the
+worktree guard reports as ERROR WT012, and the prompt says to stop on any
+ERROR. The fallback now creates the named branch `gemini/s6-audit` at the
+given commit; with no active batch the guard reports no error on it. Docs
+only.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
+was not re-run, docs only).
+
 ### 2026-12-04 - Commit the backlog assessment and put Batch 23 on hold
 
 Side task, no batch tag, branch `docs/backlog-assessment` (owner rulings
