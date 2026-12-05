@@ -239,6 +239,14 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Sync clean execution-log archive from gemini/s6-cache-db-repos (S6b)
+
+Side task, no batch tag, branch `gemini/s6-providers` (Codex review stack sync): merged clean execution-log archive from `gemini/s6-cache-db-repos` and reconciled the non-current Section 4 entries without code or test edits.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3130 passed** (pinned count unchanged, docs-only archive sync); `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next: continue bottom-up stack sync and verification.
+
 ### 2026-12-05 - Assert zero-sleep Spotify search and AlbumMetadata fields (S6b)
 
 Side task, no batch tag, branch `gemini/s6-providers` (PR #300 audit
@@ -259,50 +267,13 @@ focused `tests/services/test_spotify_service.py` and
 `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
 cascade to `gemini/s6-orchestrator-pipeline`.
 
-### 2026-12-04 - Tighten provider service tests (S6b)
+### 2026-12-05 - Sync clean execution-log archive from gemini/s6-config-utils-worker-jobs (S6b)
 
-Side task, no batch tag, branch `gemini/s6-providers`, stacked on
-`gemini/s6-cache-db-repos` (S6b Group 06 from the S6a audit of `866b4719`):
-tightened `tests/services/test_deezer_service.py`,
-`tests/services/test_enrichment.py`, `tests/services/test_lastfm_logic.py`,
-`tests/services/test_musicbrainz_service.py`, and
-`tests/services/test_spotify_service.py` (`tests/test_provider_fixtures.py`
-unchanged, 100% keep; 191 -> 187 node IDs, -4). In
-`test_deezer_service.py`, merged the null-title and missing-title-key track
-skip checks into `test_fetch_deezer_album_skips_tracks_without_string_title`,
-and merged HTTP 200 code 4 and HTTP 429 exhaustion checks into
-`test_search_deezer_album_raises_rate_limited_when_throttled_every_attempt`.
-In `test_enrichment.py`, merged the Deezer row URL checks into
-`test_a_deezer_row_keeps_its_id_and_only_uses_a_stored_link` and removed
-dataclass field constant pin `test_album_metadata_holds_album_facts_only`
-(album-facts-only persistence guarded by
-`test_a_stored_row_carries_no_listening_fact`). In `test_lastfm_logic.py`,
-merged `test_fetch_top_albums_min_plays_filter` and
-`test_fetch_top_albums_min_tracks_filter` into
-`test_fetch_top_albums_excludes_albums_below_threshold`. In
-`test_musicbrainz_service.py`, merged the Lucene query formatting tests into
-`test_build_release_group_query`, merged the 4 candidate selection/score/
-mismatch/empty tests into
-`test_lookup_original_release_selects_matching_candidate`, merged the missing-
-contact and disabled-flag tests into `test_lookup_disabled_makes_no_request`,
-and removed duplicate
-`test_lookup_raises_when_musicbrainz_stays_throttled_not_no_match` (guarded by
-`test_exhausted_throttling_raises_and_caches_nothing[503-headers3-musicbrainz_unavailable]`).
-In `test_spotify_service.py`, folded `test_search_returns_none_on_empty_results`
-and `test_search_succeeds_on_first_try`'s `call_count == 1` check into
-`test_search_accepts_only_an_exact_artist_and_title_match`, removed the
-duplicate `Basspunk` self-titled case (guarded by the `audio stars` case),
-and de-flaked `test_job_threads_can_share_the_token_state_dict_without_error`
-against `FINDINGS.md` F-B23-47 by asserting non-None states and closed-loop
-pruning on `_token_states` deterministically while strengthening
-`test_a_finished_jobs_loop_is_released_by_the_next_token_fetch`.
+Side task, no batch tag, branch `gemini/s6-cache-db-repos` (Codex review stack sync): merged clean execution-log archive from `gemini/s6-config-utils-worker-jobs` and reconciled the non-current Section 4 entries without code or test edits.
 
 Deviations: none.
 
-Validation: `pytest -q` -- **3128 passed** (through `with_browser_lock.py`
-with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
-`pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
-open the next S6b group PR once CI and Codex review complete.
+Validation: `pytest -q` -- **3134 passed** (pinned count unchanged, docs-only archive sync); `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next: continue bottom-up stack sync and verification.
 
 ### 2026-12-05 - Sync stack with s6-config-utils-worker-jobs audit fixes (S6b)
 
@@ -316,19 +287,3 @@ Deviations: none.
 Validation: `pytest -q` -- **3134 passed** (through `with_browser_lock.py`
 with `NO_PROXY=127.0.0.1,localhost`); `pre-commit run --all-files` and
 `doc_state_sync.py --check` green. Next: cascade to `gemini/s6-providers`.
-
-### 2026-12-05 - Verify contiguous phase tiling and terminal fail progress (S6b)
-
-Side task, no batch tag, branch `gemini/s6-config-utils-worker-jobs` (PR #298
-audit follow-up): synced `gemini/s6-domain-plays-stats` (`57189114`) and
-strengthened `tests/test_jobs.py` by adding
-`test_album_phase_bands_tile_continuously_from_5_to_75` (exercising
-`jobs.report_phase` across the four ordered album phases) and asserting
-terminal `error is True` and `progress == 100` in
-`test_fail_replaces_results_with_an_empty_list_and_clears_the_phase`.
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3141 passed** (through `with_browser_lock.py`
-with `NO_PROXY=127.0.0.1,localhost`); `pre-commit run --all-files` and
-`doc_state_sync.py --check` green. Next: cascade to `gemini/s6-cache-db-repos`.
