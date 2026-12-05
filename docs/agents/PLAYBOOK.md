@@ -239,6 +239,25 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Plan the S0 housekeeping
+
+Side task, no batch tag, branch `chore/s0-housekeeping` (work order
+`docs/superpowers/specs/2026-12-04-backlog-assessment-design.md`, card S0):
+adds the reviewed plan
+`docs/superpowers/plans/2026-12-04-s0-housekeeping.md`. The 40 open
+`finding` issues and the five `[aw]` issues are already closed, each finding
+with a link to its F-ID record. One task remains: the live rules say the
+issue mirror is closed, the repository gains bug and feature issue forms, and
+Dependabot keeps the workflow actions current monthly. Until S3 exempts bot
+pull requests, the owner adds one commit with a side-task entry to each
+Dependabot pull request (owner ruling). Docs only; the plan is the branch's
+first commit.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
+was not re-run, docs only).
+
 ### 2026-12-04 - Put the pre-merge Gemini audit worktree on a named branch
 
 Side task, no batch tag, branch `docs/backlog-assessment` (Codex review of
@@ -298,22 +317,3 @@ Deviations: none.
 Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
 was not re-run at the landing, docs only; the code phase ran the suites to
 capture output).
-
-### 2026-10-31 - Rewrite the README around how ScrobbleScope is built
-
-Side task, no batch tag, branch `docs/readme-development-rewrite` (plan Task
-4): `README.md` is rewritten from the reviewed facts file and the dated cache
-measurement. It covers the three pipelines, graceful degradation, the cache,
-the Fly.io cost ceiling and the tech stack, and drops the changelog, the
-September section and the roadmap. Four new screenshots are added under
-`docs/images/`. The six older images are no longer referenced but are not
-deleted; the owner decides. Review rulings applied at the landing: the
-Charts row states only how the charts are built, ragged lines are rewrapped
-and the author contacts use the `**Term**: description` form. The plan now
-quotes the owner's "very stale" and says the raw cache figures live in
-`cache-measurement.md`, and its Task 1 to 4 boxes are ticked. Docs only.
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
-was not re-run, docs only).
