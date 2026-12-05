@@ -139,12 +139,14 @@ def test_an_outage_on_the_privacy_check_is_unavailable_never_public():
         ("_check_profile_is_public", "refused", "refused"),
         ("_check_user_exists", "rate_limited", "unavailable"),
         ("_check_profile_is_public", "rate_limited", "unavailable"),
+        ("_check_user_exists", "unavailable", "unavailable"),
     ],
     ids=[
         "refused-on-existence",
         "refused-on-privacy",
         "rate-limited-on-existence",
         "rate-limited-on-privacy",
+        "unavailable-on-existence",
     ],
 )
 def test_a_provider_failure_gives_the_verdict_its_kind_names(lookup, kind, expected):
@@ -159,7 +161,6 @@ def test_a_provider_failure_gives_the_verdict_its_kind_names(lookup, kind, expec
     answer UNAVAILABLE; drop its `kind` check and the rate-limited rows answer
     REFUSED.
     """
-    assert Verdict.REFUSED != Verdict.UNAVAILABLE
     with (
         patch(
             "scrobblescope.routes._check_user_exists", return_value=KNOWN

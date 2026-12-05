@@ -88,9 +88,11 @@ def check_lastfm_user(username):
     """Ask Last.fm whether *username* exists and is public; return a ``UserCheck``.
 
     Existence is asked first and a missing user ends the check, so the privacy
-    lookup is never made for a name Last.fm does not know. An exception from
-    either lookup (an HTTP failure, a bad body, a timeout) or an existence
-    answer of the wrong shape is ``UNAVAILABLE``, never ``PUBLIC``: a check
+    lookup is never made for a name Last.fm does not know. A ``ProviderError``
+    of kind ``refused`` from either lookup is ``REFUSED``. Every other failure
+    of either lookup (another provider kind, an HTTP failure, a bad body, a
+    timeout) or an existence answer of the wrong shape is ``UNAVAILABLE``,
+    never ``PUBLIC``: a check
     that could not answer must not let a job start, and a bad body must not
     become a 500.
     """
