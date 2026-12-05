@@ -239,6 +239,28 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Drop per-loop limiters whose event loop has closed
+
+Side task, no batch tag, branch `fix/s1-lastfm-call-path` (Codex P2 on
+PR #307, landed as `c3c4623f`): aiolimiter 1.2.1 stores the running loop on
+each limiter, so the four weak-keyed per-loop limiter tables in
+`scrobblescope/utils.py` never released a closed loop. Measured before the
+fix: 50 short-lived loops that each acquired the Last.fm limiter left 50
+entries. Before S1 this leaked one limiter per job loop; S1's throttled
+prechecks run on a fresh loop each, so every uncached username check added
+one. The tables are now plain dicts and `_get_loop_limiter` drops entries
+whose loop is closed before each lookup, under the existing lock; the
+cross-thread throttles are unchanged. `tests/services/test_lastfm_service.py`
+pins that closed loops are dropped while open loops, running or not, keep
+their limiter. The `get_lastfm_limiter` docstring no longer claims the
+weak keys released anything.
+
+Deviations: a change to `scrobblescope/utils.py` code beyond S1's docstring
+edit, taken because S1 made the leak grow with every validation.
+
+Validation: `pytest -q` -- **3136 passed** (3135 plus one case; the landing
+gate-runner runs the scoped gates).
+
 ### 2026-12-05 - Send every Last.fm call through one throttled path
 
 Side task, no batch tag, branch `fix/s1-lastfm-call-path` (plan
@@ -296,16 +318,3 @@ BASE, red when "unavailable" is read as refused) and drops a tautological
 enum assert. The review's Minor about pinning the `log_failure` call is
 not fixed, by controller ruling (it would be a mock-call-only test).
 Validation: `pytest -q` -- **3176 passed** (the `[test_count]` pin).
-
-### 2026-12-05 - Add the refused Last.fm verdict and its error code
-
-Side task, no batch tag, branch `fix/s1-lastfm-call-path` (plan
-`docs/superpowers/plans/2026-12-04-s1-lastfm-call-path.md`, Task 1): adds
-the `lastfm_refused` entry to `ERROR_CODES` in `scrobblescope/errors.py`,
-names the `refused` kind in the `ProviderError` docstring, and adds
-`Verdict.REFUSED` and `REFUSED_MESSAGE` to `scrobblescope/routes/precheck.py`.
-`check_lastfm_user` answers `REFUSED` when either lookup raises
-`ProviderError("lastfm", "refused")`; any other `ProviderError` stays
-`UNAVAILABLE`. Nothing raises that kind yet, so live behaviour is unchanged;
-Tasks 2 and 3 build on this frozen code and verdict. Two parametrized tests
-in `tests/test_precheck.py` (6 cases) were shown red at BASE, then green.

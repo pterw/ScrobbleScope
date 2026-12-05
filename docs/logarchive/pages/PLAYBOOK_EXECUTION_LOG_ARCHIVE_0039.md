@@ -1,6 +1,19 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0039
 
+### 2026-12-05 - Add the refused Last.fm verdict and its error code
+
+Side task, no batch tag, branch `fix/s1-lastfm-call-path` (plan
+`docs/superpowers/plans/2026-12-04-s1-lastfm-call-path.md`, Task 1): adds
+the `lastfm_refused` entry to `ERROR_CODES` in `scrobblescope/errors.py`,
+names the `refused` kind in the `ProviderError` docstring, and adds
+`Verdict.REFUSED` and `REFUSED_MESSAGE` to `scrobblescope/routes/precheck.py`.
+`check_lastfm_user` answers `REFUSED` when either lookup raises
+`ProviderError("lastfm", "refused")`; any other `ProviderError` stays
+`UNAVAILABLE`. Nothing raises that kind yet, so live behaviour is unchanged;
+Tasks 2 and 3 build on this frozen code and verdict. Two parametrized tests
+in `tests/test_precheck.py` (6 cases) were shown red at BASE, then green.
+
 ### 2026-12-05 - Plan the S1 Last.fm call path
 
 Side task, no batch tag, branch `fix/s1-lastfm-call-path` (work order
