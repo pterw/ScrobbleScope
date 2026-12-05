@@ -239,6 +239,18 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Clean merge-conflict markers from archive page 0037 (S6b)
+
+Side task, no batch tag, branch `gemini/s6-config-utils-worker-jobs` (PR #298
+Codex review fix): removed residual merge-conflict markers and the duplicate
+`Put the pre-merge Gemini audit worktree on a named branch` entry from
+`docs/logarchive/pages/PLAYBOOK_EXECUTION_LOG_ARCHIVE_0037.md` and
+reconciled `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3141 passed** (pinned count unchanged, docs-only archive cleanup); `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next: cascade archive cleanup through PRs #299-#302, #305.
+
 ### 2026-12-05 - Verify contiguous phase tiling and terminal fail progress (S6b)
 
 Side task, no batch tag, branch `gemini/s6-config-utils-worker-jobs` (PR #298
@@ -322,19 +334,3 @@ Validation: `pytest -q` -- **3151 passed** (through `with_browser_lock.py`
 with `NO_PROXY=127.0.0.1,localhost`); `pre-commit run --all-files` and
 `doc_state_sync.py --check` green. Next: cascade to
 `gemini/s6-config-utils-worker-jobs`.
-
-### 2026-12-05 - Cover album thread-start and DEBUG redaction in logging tests (S6b)
-
-Side task, no batch tag, branch `gemini/s6-logging-privacy` (PR #296 audit
-follow-up): tightened `tests/services/test_failure_logging.py` by asserting
-in `_assert_type_only_at_error` that DEBUG records never leak `MARKER` in
-`getMessage()`, and parametrizing
-`test_start_thread_failure_logs_the_class_only_at_error` across both
-`album` (`/results_loading`) and `heatmap` (`/heatmap_loading`) thread
-start failures.
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3173 passed** (through `with_browser_lock.py`
-with `NO_PROXY=127.0.0.1,localhost`); `pre-commit run --all-files` and
-`doc_state_sync.py --check` green. Next: cascade to `gemini/s6-domain-plays-stats`.

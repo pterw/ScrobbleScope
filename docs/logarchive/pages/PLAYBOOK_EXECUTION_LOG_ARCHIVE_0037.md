@@ -1,6 +1,22 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0037
 
+### 2026-12-05 - Cover album thread-start and DEBUG redaction in logging tests (S6b)
+
+Side task, no batch tag, branch `gemini/s6-logging-privacy` (PR #296 audit
+follow-up): tightened `tests/services/test_failure_logging.py` by asserting
+in `_assert_type_only_at_error` that DEBUG records never leak `MARKER` in
+`getMessage()`, and parametrizing
+`test_start_thread_failure_logs_the_class_only_at_error` across both
+`album` (`/results_loading`) and `heatmap` (`/heatmap_loading`) thread
+start failures.
+
+Deviations: none.
+
+Validation: `pytest -q` -- **3173 passed** (through `with_browser_lock.py`
+with `NO_PROXY=127.0.0.1,localhost`); `pre-commit run --all-files` and
+`doc_state_sync.py --check` green. Next: cascade to `gemini/s6-domain-plays-stats`.
+
 ### 2026-12-04 - Tighten domain, plays, stats, unmatched, and heatmap tests (S6b)
 
 Side task, no batch tag, branch `gemini/s6-domain-plays-stats`, stacked
@@ -75,24 +91,6 @@ Validation: `pytest -q` -- **3172 passed** (through `with_browser_lock.py`
 with `NO_PROXY=127.0.0.1,localhost` for loopback `serve_app`);
 `pre-commit run --all-files` and `doc_state_sync.py --check` green. Next:
 open the next S6b group PR once stacked/base state is ready.
-<<<<<<< HEAD
-
-### 2026-12-04 - Put the pre-merge Gemini audit worktree on a named branch
-
-Side task, no batch tag, branch `docs/backlog-assessment` (Codex review of
-PR #295): the onboarding prompt's fallback, used while the work order is not
-yet on `main`, created Gemini's worktree on a detached HEAD, which the
-worktree guard reports as ERROR WT012, and the prompt says to stop on any
-ERROR. The fallback now creates the named branch `gemini/s6-audit` at the
-given commit; with no active batch the guard reports no error on it. Docs
-only.
-
-Deviations: none.
-
-Validation: `pytest -q` -- **3169 passed** (the `[test_count]` pin; the suite
-was not re-run, docs only).
-=======
->>>>>>> gemini/s6-domain-plays-stats
 
 ### 2026-12-04 - Put the pre-merge Gemini audit worktree on a named branch
 
