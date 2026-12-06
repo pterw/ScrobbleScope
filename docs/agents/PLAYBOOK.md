@@ -239,6 +239,29 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Plan S2 Task 2: recapture README screenshots at 2x resolution
+
+Side task, no batch tag, branch `docs/s2-readme-diagrams`: recaptures
+`docs/images/loading_light_albums.png` (1660x1074, clip W=830 at 830 px),
+`docs/images/results_light_top_albums.png` (2048x1962, clip W=1024 at
+1024 px per addendum `677572692c0e06c67b1b8212f71e18041e505876` so
+`lg:grid-cols-12` places Artist Spotlight beside the leaderboard), and
+`docs/images/unmatched_light_reasons.png` (2560x1632, clip W=1280 at
+1280 px per the same addendum so two reason panels render side by side)
+in Playwright Firefox (`firefox-1538`, light theme, `device_scale_factor=2`)
+from `flounder14` (2025, default thresholds), and adds
+`docs/images/listening_light_export.png` (1648x1112, clip W=824 at
+1024 px so the streamgraph renders). All four are uncompressed browser PNGs
+with IHDR width `2W >= 1280`; `docs/images/listening_light_export.jpg`
+stays untouched until T4.
+
+Deviations: headless capture set `ignore_https_errors=True` and `NO_PROXY`
+for loopback so Typekit fonts and Spotify artwork loaded through the local
+sandbox proxy.
+
+Validation: `pytest -q` -- **3136 passed**; `pre-commit run --all-files` and
+`doc_state_sync.py --check` pass.
+
 ### 2026-12-05 - Plan S2 addendum: resolve Task 2 screenshot viewport breakpoints
 
 Side task, no batch tag, branch `docs/s2-readme-diagrams`: amends
@@ -299,23 +322,3 @@ string replace instead of the Edit tool; the result was asserted twice.
 
 Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run
 --all-files` and `doc_state_sync.py --check` pass.
-
-### 2026-12-05 - Plan S2: documentation accuracy and root hygiene
-
-Side task, no batch tag, branch `docs/s2-readme-diagrams`: adds the plan
-`docs/superpowers/plans/2026-12-05-s2-docs-and-root-hygiene.md` for the work
-order's S2 card, widened by the owner on 2026-12-05. It covers README prose
-and the owner's two security sections, higher-resolution screenshots, the
-architecture diagrams, the control-plane story in `docs/DEVELOPMENT.md`,
-moving four root documents (`CONTRIBUTING.md` and `CODE_OF_CONDUCT.md` to
-`.github/`, `DEPLOY.md` and `DEVELOPMENT.md` to `docs/`) and PLAYBOOK
-bookkeeping. A docs task wrote the plan; one review and two fix rounds
-followed. Every task carries checkbox steps, its own acceptance commands and
-a route for a harness other than Claude, so any agent can finish it. Two
-outside reads come before execution, which runs in a fresh session.
-
-Deviations: none.
-
-Validation: docs only. `doc_state_sync.py --check` and pre-commit pass; the
-suite was not re-run for a plan (**3136 passed** at session start on
-`2a19317b`).

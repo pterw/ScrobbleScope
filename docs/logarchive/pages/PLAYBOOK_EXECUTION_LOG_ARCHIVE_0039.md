@@ -1,6 +1,26 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0039
 
+### 2026-12-05 - Plan S2: documentation accuracy and root hygiene
+
+Side task, no batch tag, branch `docs/s2-readme-diagrams`: adds the plan
+`docs/superpowers/plans/2026-12-05-s2-docs-and-root-hygiene.md` for the work
+order's S2 card, widened by the owner on 2026-12-05. It covers README prose
+and the owner's two security sections, higher-resolution screenshots, the
+architecture diagrams, the control-plane story in `docs/DEVELOPMENT.md`,
+moving four root documents (`CONTRIBUTING.md` and `CODE_OF_CONDUCT.md` to
+`.github/`, `DEPLOY.md` and `DEVELOPMENT.md` to `docs/`) and PLAYBOOK
+bookkeeping. A docs task wrote the plan; one review and two fix rounds
+followed. Every task carries checkbox steps, its own acceptance commands and
+a route for a harness other than Claude, so any agent can finish it. Two
+outside reads come before execution, which runs in a fresh session.
+
+Deviations: none.
+
+Validation: docs only. `doc_state_sync.py --check` and pre-commit pass; the
+suite was not re-run for a plan (**3136 passed** at session start on
+`2a19317b`).
+
 ### 2026-12-05 - Drop per-loop limiters whose event loop has closed
 
 Side task, no batch tag, branch `fix/s1-lastfm-call-path` (Codex P2 on
