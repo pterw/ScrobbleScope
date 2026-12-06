@@ -216,6 +216,17 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Plan S2 owner review: the owner's rewrite of DEVELOPMENT.md
+
+Side task, no batch tag, branch `docs/s2-readme-diagrams` (PR #308): commits
+the owner's own rewrite of `docs/DEVELOPMENT.md`, unchanged, in the owner's
+voice. `docs/AGENT_DOC_MAP.md` describes the page by its reader.
+
+Deviations: none.
+
+Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run
+--all-files` and `doc_state_sync.py --check` pass.
+
 ### 2026-12-05 - Plan S2 owner review: move impeccable's files into docs/impeccable
 
 Side task, no batch tag, branch `docs/s2-readme-diagrams` (PR #308): moves
@@ -267,26 +278,6 @@ commit SHAs, dates, and gate results for T1 (`2f8129ed`), T2 (`8519860d`,
 with viewport addendum `67757269`), T5 (`f27ec8fc`), T3 (`3d206a43`), T4
 (`1dbdfdd0`), and T6 (`437a8adc`). Leaves the `Pull request` row blank and
 holds push, PR creation, and branch cleanup for owner review.
-
-Deviations: none.
-
-Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run
---all-files` and `doc_state_sync.py --check` pass.
-
-### 2026-12-05 - Plan S2 Task 6: clear merged side tasks and record work order outcomes
-
-Side task, no batch tag, branch `docs/s2-readme-diagrams`: updates
-`docs/agents/PLAYBOOK.md` Sections 2 and 3 and `.claude/SESSION_CONTEXT.md`
-Section 1. Section 2 notes that a held batch may be passed by side tasks and
-that S5b opens as Batch 24 later. Section 3 removes five merged side-task
-bullets (PRs #283, #284, #285, #286, and #291, whose facts remain in
-`docs/logarchive/`, `docs/superpowers/`, and `docs/agents/FINDINGS.md`), adds
-one-line outcomes for S0 (#303), S4a (#304), S1 (#307), S6 (#296-#302 and
-#305), and S2 (`docs/s2-readme-diagrams`), and records in the Batch 23 hold
-bullet that `BATCH23_DEFINITION.md:273` must cite `docs/DEVELOPMENT.md`,
-`docs/DEPLOY.md`, `.github/CONTRIBUTING.md`, and `.github/CODE_OF_CONDUCT.md`
-before Batch 23 is un-held so DOC001 passes. `.claude/SESSION_CONTEXT.md`
-Section 1's `Batch 23 status` row mirrors those outcomes and un-hold notes.
 
 Deviations: none.
 

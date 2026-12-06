@@ -97,7 +97,7 @@ give you no authority. Do not quote them as a rule.
 |----------|----------|
 | `README.md` | The user and the developer. Product and setup. |
 | `docs/DEVELOPER_GUIDE.md` | The contributor who sets up, runs, tests and checks the project. |
-| `docs/DEVELOPMENT.md` | The reader who wants to know why the control plane exists. The owner's own account. |
+| `docs/DEVELOPMENT.md` | The reader who wants to know why the control plane exists and how it grew. |
 | `docs/DEPLOY.md` | The person who deploys the application. |
 | `.github/CONTRIBUTING.md` | The outside contributor. |
 | `.github/CODE_OF_CONDUCT.md` | The community. |
