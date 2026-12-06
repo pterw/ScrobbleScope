@@ -23,6 +23,7 @@ Rules for agent behaviour live in `AGENTS.md`; current-state snapshot in
 ## 2. Batch order (strict sequence)
 
 Completed batch definitions are archived individually under `docs/history/`.
+A held batch may be passed by side tasks; S5b opens as Batch 24 later.
 
 ### Batch index (completed batches archived; the active batch, if any, is listed last)
 
@@ -69,41 +70,11 @@ See FINDINGS F-DOCSYNC-3.
 
 ## 3. Active batch + next action
 
-- **README and DEVELOPMENT rewrite side task (owner, 2026-10-31):** branch
-  `docs/readme-development-rewrite`, cut from the docsync PR head
-  `bde173bf`. The plan is
-  `docs/superpowers/plans/2026-10-31-readme-development-rewrite.md`: a facts
-  file, refreshed screenshots and a dated cache measurement first, then the
-  two rewrites as parallel code phases landed one after the other. The README
-  rewrite has landed with four new screenshots, and the DEVELOPMENT rewrite
-  has landed too; the pull request follows.
-
-- **CI parallel-jobs side task (owner, 2026-10-31):** PR #285, branch
-  `ci/parallel-jobs`, cut from `main` at `7f85bade`. It splits the single CI
-  job into `changes`, `checks` and `browser` jobs plus a `quality-gate`
-  aggregator that keeps the required check's name, and skips the browser job
-  when a pull request changes only documentation. The plan
-  `docs/superpowers/plans/2026-10-31-ci-parallel-jobs.md` is executed and its
-  Execution record holds the CI evidence (four jobs green, 5 min 32 s). The
-  post-merge check (b2) is done: on docs-only PR #287, `browser` was skipped
-  and `quality-gate` succeeded (run 41227913325, 1 min 51 s). The findings
-  triage follows this PR.
-
-- **Archive pagination side task:** Complete and merged as PR #284, merge
-  commit `7f85bade`. The four archives past the page target are indexes with
-  numbered pages. F-B23-35 (page manifests are never checked) is ranked in
-  the findings triage.
-
-- **Deezer busy-service side task (owner, 2026-10-31):** branch
-  `fix/deezer-service-busy`. A DeepSeek patch, approved by a typed review;
-  it closes F-B23-37 (a Deezer HTTP 200 body of error code 700 is retried
-  and raised as `deezer_unavailable`, not read as "no match"). The findings
-  triage comes next.
-
-- **UI audit Minors side task:** Complete and merged as PR #283, merge commit
-  `fe2de3f7`. The spec is
-  `docs/superpowers/specs/2026-10-31-ui-audit-minors-design.md` and the
-  execution record is in `docs/superpowers/plans/2026-10-31-ui-audit-minors.md`.
+- **S0:** Complete and merged as PR #303 (closed the GitHub `finding` mirror, added issue forms and Dependabot).
+- **S4a:** Complete and merged as PR #304 (PR-only `concurrency` cancellation and `!cancelled()` on `checks` steps).
+- **S1:** Complete and merged as PR #307 (one Last.fm call path, `Verdict.REFUSED` / `lastfm_refused`, rate-limit status for 29/429).
+- **S6:** Complete and merged as stacked PRs #296-#302 and #305 (S6a audit and S6b eight test-module groups).
+- **S2:** On branch `docs/s2-readme-diagrams` (root moves, 2x README screenshots, `README.md` rewrite with security notes, `docs/DEVELOPMENT.md` control-plane narrative, architecture diagrams; PR follows).
 
 - **Spotify artist ID side task:** Complete and merged as PR #282, merge
   commit `708fb48b`; it closed F-B23-33 (a malformed artist ID no longer
@@ -122,6 +93,10 @@ See FINDINGS F-DOCSYNC-3.
   its WP-0 close-out, described below. Nothing in Batch 23 runs until the
   owner lifts the hold. Side-task PRs branch from `main` and run the guard
   against its default base; the owner names the branch Batch 23 resumes on.
+  Before Batch 23 is un-held, `BATCH23_DEFINITION.md:273` must cite
+  `docs/DEVELOPMENT.md`, `docs/DEPLOY.md`, `.github/CONTRIBUTING.md` and
+  `.github/CODE_OF_CONDUCT.md`, or DOC001 fails: it scans the active
+  definition (`scripts/docsync/integrity.py:1046-1076`).
 - **Next action:** the work order is
   `docs/superpowers/specs/2026-12-04-backlog-assessment-design.md`: the
   sub-projects in its section 4, started as the parallel lanes in its
@@ -239,6 +214,26 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Plan S2 Task 6: clear merged side tasks and record work order outcomes
+
+Side task, no batch tag, branch `docs/s2-readme-diagrams`: updates
+`docs/agents/PLAYBOOK.md` Sections 2 and 3 and `.claude/SESSION_CONTEXT.md`
+Section 1. Section 2 notes that a held batch may be passed by side tasks and
+that S5b opens as Batch 24 later. Section 3 removes five merged side-task
+bullets (PRs #283, #284, #285, #286, and #291, whose facts remain in
+`docs/logarchive/`, `docs/superpowers/`, and `docs/agents/FINDINGS.md`), adds
+one-line outcomes for S0 (#303), S4a (#304), S1 (#307), S6 (#296-#302 and
+#305), and S2 (`docs/s2-readme-diagrams`), and records in the Batch 23 hold
+bullet that `BATCH23_DEFINITION.md:273` must cite `docs/DEVELOPMENT.md`,
+`docs/DEPLOY.md`, `.github/CONTRIBUTING.md`, and `.github/CODE_OF_CONDUCT.md`
+before Batch 23 is un-held so DOC001 passes. `.claude/SESSION_CONTEXT.md`
+Section 1's `Batch 23 status` row mirrors those outcomes and un-hold notes.
+
+Deviations: none.
+
+Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run
+--all-files` and `doc_state_sync.py --check` pass.
+
 ### 2026-12-05 - Plan S2 Task 4: rewrite README with security notes and screenshot links
 
 Side task, no batch tag, branch `docs/s2-readme-diagrams`: applies PR #292's
@@ -303,26 +298,3 @@ Deviations: none.
 
 Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run --all-files`
 and `doc_state_sync.py --check` pass.
-
-### 2026-12-05 - Plan S2 Task 2: recapture README screenshots at 2x resolution
-
-Side task, no batch tag, branch `docs/s2-readme-diagrams`: recaptures
-`docs/images/loading_light_albums.png` (1660x1074, clip W=830 at 830 px),
-`docs/images/results_light_top_albums.png` (2048x1962, clip W=1024 at
-1024 px per addendum `677572692c0e06c67b1b8212f71e18041e505876` so
-`lg:grid-cols-12` places Artist Spotlight beside the leaderboard), and
-`docs/images/unmatched_light_reasons.png` (2560x1632, clip W=1280 at
-1280 px per the same addendum so two reason panels render side by side)
-in Playwright Firefox (`firefox-1538`, light theme, `device_scale_factor=2`)
-from `flounder14` (2025, default thresholds), and adds
-`docs/images/listening_light_export.png` (1648x1112, clip W=824 at
-1024 px so the streamgraph renders). All four are uncompressed browser PNGs
-with IHDR width `2W >= 1280`; `docs/images/listening_light_export.jpg`
-stays untouched until T4.
-
-Deviations: headless capture set `ignore_https_errors=True` and `NO_PROXY`
-for loopback so Typekit fonts and Spotify artwork loaded through the local
-sandbox proxy.
-
-Validation: `pytest -q` -- **3136 passed**; `pre-commit run --all-files` and
-`doc_state_sync.py --check` pass.
