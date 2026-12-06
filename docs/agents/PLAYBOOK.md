@@ -95,7 +95,8 @@ See FINDINGS F-DOCSYNC-3.
   against its default base; the owner names the branch Batch 23 resumes on.
   Before Batch 23 is un-held, the "Root cleanup" item of
   `BATCH23_DEFINITION.md` must cite `docs/DEVELOPMENT.md`, `docs/DEPLOY.md`,
-  `.github/CONTRIBUTING.md` and `.github/CODE_OF_CONDUCT.md`, or DOC001
+  `.github/CONTRIBUTING.md`, `.github/CODE_OF_CONDUCT.md`,
+  `docs/impeccable/DESIGN.md` and `docs/impeccable/PRODUCT.md`, or DOC001
   fails: it scans the active definition (`collect_integrity_issues` in
   `scripts/docsync/integrity.py`).
 - **Next action:** the work order is
@@ -215,6 +216,28 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Plan S2 owner review: move impeccable's files into docs/impeccable
+
+Side task, no batch tag, branch `docs/s2-readme-diagrams` (PR #308): moves
+`DESIGN.md` and `PRODUCT.md`, the impeccable skill's context files, from the
+repository root to the new `docs/impeccable/`, because the skill is not in
+daily use (owner ruling). They do not go in `docs/design/`, because
+`tests/test_design_snapshot.py` pins that folder as an unedited import of the
+design project. The three declared-value sites in `config/docsync.toml`,
+`docs/agents/global-rules.md` and `docs/agents/domain.md` follow the move.
+`docs/agents/AGENT_NOTES.md` says where the files now live, so a later
+impeccable run is pointed there. The Batch 23 un-hold note in PLAYBOOK
+Section 3 and `.claude/SESSION_CONTEXT.md` adds both paths, because the
+definition's "Root cleanup" item still lists them at the root. The other
+tracked root files stay: `.codacy.yml` must sit at the root (Codacy reads
+only `.codacy.yml` or `.codacy.yaml` there, from the default branch), and
+the rest are read from the root by their tools.
+
+Deviations: none.
+
+Validation: docs and config only. `pytest -q` -- **3136 passed**;
+`pre-commit run --all-files` and `doc_state_sync.py --check` pass.
+
 ### 2026-12-05 - Plan S2 owner review: DEVELOPMENT.md essay and a developer guide
 
 Side task, no batch tag, branch `docs/s2-readme-diagrams` (PR #308): applies
@@ -264,25 +287,6 @@ bullet that `BATCH23_DEFINITION.md:273` must cite `docs/DEVELOPMENT.md`,
 `docs/DEPLOY.md`, `.github/CONTRIBUTING.md`, and `.github/CODE_OF_CONDUCT.md`
 before Batch 23 is un-held so DOC001 passes. `.claude/SESSION_CONTEXT.md`
 Section 1's `Batch 23 status` row mirrors those outcomes and un-hold notes.
-
-Deviations: none.
-
-Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run
---all-files` and `doc_state_sync.py --check` pass.
-
-### 2026-12-05 - Plan S2 Task 4: rewrite README with security notes and screenshot links
-
-Side task, no batch tag, branch `docs/s2-readme-diagrams`: applies PR #292's
-centred header, grouping overview (`10` track plays and `3` unique tracks),
-and two-column screenshot table to `README.md` while keeping T1's moved paths
-(`docs/DEPLOY.md`, `docs/DEVELOPMENT.md`, `.github/CONTRIBUTING.md`,
-`.github/CODE_OF_CONDUCT.md`), links each `width="400"` cell to its full-size
-2x PNG, replaces `docs/images/listening_light_export.jpg` with
-`docs/images/listening_light_export.png` (removing the `.jpg`), adds the
-owner's `## API credential management` and `## Security and data handling`
-sections with the Spotify circuit-breaker and 30-day cache-expiry wording
-updates, and corrects the `lastfm_refused` startup refusal, 365-day
-`original_release_cache` TTL, and per-loop rate limiter descriptions.
 
 Deviations: none.
 

@@ -92,6 +92,11 @@ python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1
   A snapshot expectation pins historical evidence, not the owner's ability to
   change the live web project's contents.
 
+- **The impeccable skill's context files live in `docs/impeccable/`.** They are
+  `docs/impeccable/DESIGN.md` and `docs/impeccable/PRODUCT.md`, moved from the
+  repository root. The owner does not run impeccable day to day. Before a run,
+  point the skill at those two files.
+
 - **"Wordmark" and "logo" mean the SVG logotype, not the UI type stack.** The
   owner uses the two words interchangeably for the ScrobbleScope mark, and
   counts only the letterforms as the logo -- the five bars beside them are a

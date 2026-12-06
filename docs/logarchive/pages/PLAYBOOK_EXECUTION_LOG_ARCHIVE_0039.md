@@ -1,6 +1,25 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0039
 
+### 2026-12-05 - Plan S2 Task 4: rewrite README with security notes and screenshot links
+
+Side task, no batch tag, branch `docs/s2-readme-diagrams`: applies PR #292's
+centred header, grouping overview (`10` track plays and `3` unique tracks),
+and two-column screenshot table to `README.md` while keeping T1's moved paths
+(`docs/DEPLOY.md`, `docs/DEVELOPMENT.md`, `.github/CONTRIBUTING.md`,
+`.github/CODE_OF_CONDUCT.md`), links each `width="400"` cell to its full-size
+2x PNG, replaces `docs/images/listening_light_export.jpg` with
+`docs/images/listening_light_export.png` (removing the `.jpg`), adds the
+owner's `## API credential management` and `## Security and data handling`
+sections with the Spotify circuit-breaker and 30-day cache-expiry wording
+updates, and corrects the `lastfm_refused` startup refusal, 365-day
+`original_release_cache` TTL, and per-loop rate limiter descriptions.
+
+Deviations: none.
+
+Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run
+--all-files` and `doc_state_sync.py --check` pass.
+
 ### 2026-12-05 - Restore the control-plane narrative and cost breakdown in `docs/DEVELOPMENT.md`
 
 Side task, no batch tag, branch `docs/s2-readme-diagrams` (plan
