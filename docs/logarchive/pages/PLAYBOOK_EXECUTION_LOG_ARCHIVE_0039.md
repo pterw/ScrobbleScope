@@ -1,6 +1,25 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0039
 
+### 2026-12-05 - Plan S2 addendum: resolve Task 2 screenshot viewport breakpoints
+
+Side task, no batch tag, branch `docs/s2-readme-diagrams`: amends
+`docs/superpowers/plans/2026-12-05-s2-docs-and-root-hygiene.md` (Task 2 and
+Task 4 Screenshot rules, Task 2 capture steps, and an Addendum section) after
+Task 2's initial `830 px` capture revealed that `lg:grid-cols-12`
+(`templates/results.html:133`, `static/css/tailwind.css:1982`,
+`static/css/results.css:40`) requires `1024 px` for Artist Spotlight to render
+beside the Top Albums table, and `static/css/unmatched.css:36` requires
+`1280 px` for two reason panels side by side. Extends Listening's breakpoint
+pattern to Results (`1024 px`, `640 <= W <= 1024`) and Unmatched (`1280 px`,
+`640 <= W <= 1280`) while keeping `device_scale_factor=2`, uncompressed PNG,
+`IHDR width >= 1280`, and README `width="400"` unchanged.
+
+Deviations: none.
+
+Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run
+--all-files` and `doc_state_sync.py --check` pass.
+
 ### 2026-12-05 - Move the contributor and deploy guides out of the repository root
 
 Side task, no batch tag, branch `docs/s2-readme-diagrams` (plan

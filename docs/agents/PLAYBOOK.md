@@ -239,6 +239,25 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Plan S2 Task 4: rewrite README with security notes and screenshot links
+
+Side task, no batch tag, branch `docs/s2-readme-diagrams`: applies PR #292's
+centred header, grouping overview (`10` track plays and `3` unique tracks),
+and two-column screenshot table to `README.md` while keeping T1's moved paths
+(`docs/DEPLOY.md`, `docs/DEVELOPMENT.md`, `.github/CONTRIBUTING.md`,
+`.github/CODE_OF_CONDUCT.md`), links each `width="400"` cell to its full-size
+2x PNG, replaces `docs/images/listening_light_export.jpg` with
+`docs/images/listening_light_export.png` (removing the `.jpg`), adds the
+owner's `## API credential management` and `## Security and data handling`
+sections with the Spotify circuit-breaker and 30-day cache-expiry wording
+updates, and corrects the `lastfm_refused` startup refusal, 365-day
+`original_release_cache` TTL, and per-loop rate limiter descriptions.
+
+Deviations: none.
+
+Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run
+--all-files` and `doc_state_sync.py --check` pass.
+
 ### 2026-12-05 - Restore the control-plane narrative and cost breakdown in `docs/DEVELOPMENT.md`
 
 Side task, no batch tag, branch `docs/s2-readme-diagrams` (plan
@@ -307,22 +326,3 @@ sandbox proxy.
 
 Validation: `pytest -q` -- **3136 passed**; `pre-commit run --all-files` and
 `doc_state_sync.py --check` pass.
-
-### 2026-12-05 - Plan S2 addendum: resolve Task 2 screenshot viewport breakpoints
-
-Side task, no batch tag, branch `docs/s2-readme-diagrams`: amends
-`docs/superpowers/plans/2026-12-05-s2-docs-and-root-hygiene.md` (Task 2 and
-Task 4 Screenshot rules, Task 2 capture steps, and an Addendum section) after
-Task 2's initial `830 px` capture revealed that `lg:grid-cols-12`
-(`templates/results.html:133`, `static/css/tailwind.css:1982`,
-`static/css/results.css:40`) requires `1024 px` for Artist Spotlight to render
-beside the Top Albums table, and `static/css/unmatched.css:36` requires
-`1280 px` for two reason panels side by side. Extends Listening's breakpoint
-pattern to Results (`1024 px`, `640 <= W <= 1024`) and Unmatched (`1280 px`,
-`640 <= W <= 1280`) while keeping `device_scale_factor=2`, uncompressed PNG,
-`IHDR width >= 1280`, and README `width="400"` unchanged.
-
-Deviations: none.
-
-Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run
---all-files` and `doc_state_sync.py --check` pass.

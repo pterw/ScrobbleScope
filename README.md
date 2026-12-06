@@ -5,9 +5,15 @@
   </picture>
 </h1>
 
-Last updated: 2026-12-05
+<p align="center"><em>Last updated: 2026-12-05</em></p>
 
-<p align="center"><strong>Your Last.fm listening habits, visualized.</strong></p>
+<p align="center"><strong>Your Last.fm listening habits visualized the way you want.</strong></p>
+
+<p align="center">
+  <strong><a href="https://scrobblescope.fly.dev">Try it live -&gt;</a></strong>
+</p>
+
+<div align="center">
 
 [![Quality Gate](https://github.com/pterw/ScrobbleScope/actions/workflows/test.yml/badge.svg)](https://github.com/pterw/ScrobbleScope/actions/workflows/test.yml)
 [![Python](https://img.shields.io/badge/python-3.13-blue.svg)](https://www.python.org/downloads/)
@@ -18,37 +24,44 @@ Last updated: 2026-12-05
 [![Deployed on Fly.io](https://img.shields.io/badge/deployed-fly.io-8b5cf6.svg)](https://scrobblescope.fly.dev)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**[Try it live ->](https://scrobblescope.fly.dev)**
+</div>
 
 ScrobbleScope reads a public Last.fm listening history and turns it into three
 views: a ranking of the albums you played most, a heatmap of every day of the
-last year, and a streamgraph of your top artists week by week. Use it to build
-an Album of the Year list, to compare albums by listening time, or to see when
-you listen.
+last year, and a streamgraph of your top artists week by week. You can build an
+Album of the Year list, compare albums by listening time, or check your
+listening habits for the last 365 days.
 
-A search is not a database query. Last.fm stores individual plays, not albums,
-so an album does not exist upstream: the app builds it by grouping a year of
-plays on a normalized artist and album name, then applying the thresholds you
-chose. The same plays give a different album list for different thresholds.
+With ScrobbleScope, a search is not a database query. Last.fm tracks individual
+plays reliably, not album totals. Instead of relying on Last.fm's album counts,
+the app uses your track plays so you control your Top Albums filter. It groups
+a year of plays on a normalized artist and album name, then applies your chosen
+thresholds. The defaults require at least 10 track plays and 3 unique tracks.
+
+The same plays give a different album list for different thresholds.
 
 The app runs on one small Fly.io machine, so it keeps a bounded set of
 background jobs and holds job state in memory, with no queue broker. Below are
 the pipelines, what happens when a provider fails, the cache, the cost ceiling
-and the stack. The details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
+and the stack.
+
+The details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 [docs/DEPLOY.md](docs/DEPLOY.md) and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
-<table>
+<h2 align="center">Screenshots</h2>
+
+<table align="center">
   <tr>
-    <td><img src="docs/images/results_light_top_albums.png" alt="Top Albums results for flounder14, ranked by track plays, with the Artist Spotlight beside the list" width="400"></td>
-    <td><img src="docs/images/unmatched_light_reasons.png" alt="The Unmatched report, grouping the albums left out of the results by reason" width="400"></td>
+    <td><a href="docs/images/results_light_top_albums.png"><img src="docs/images/results_light_top_albums.png" alt="Top Albums results for flounder14, ranked by track plays, with the Artist Spotlight beside the list" width="400"></a></td>
+    <td><a href="docs/images/unmatched_light_reasons.png"><img src="docs/images/unmatched_light_reasons.png" alt="The Unmatched report, grouping the albums left out of the results by reason" width="400"></a></td>
   </tr>
   <tr>
-    <td><img src="docs/images/listening_light_export.jpg" alt="The saved heatmap and streamgraph for flounder14: a year of daily plays above weekly plays for the top ten artists" width="400"></td>
-    <td><img src="docs/images/loading_light_albums.png" alt="The loading page while Last.fm pages arrive, with a progress bar and the search settings" width="400"></td>
+    <td><a href="docs/images/listening_light_export.png"><img src="docs/images/listening_light_export.png" alt="The heatmap and streamgraph for flounder14: a year of daily plays above weekly plays for the top ten artists" width="400"></a></td>
+    <td><a href="docs/images/loading_light_albums.png"><img src="docs/images/loading_light_albums.png" alt="The loading page while Last.fm pages arrive, with a progress bar and the search settings" width="400"></a></td>
   </tr>
 </table>
 
-## Architecture
+<h2 align="center">Architecture</h2>
 
 Both forms start the same way. The form is checked first: Last.fm is asked
 whether the user exists and whether their recent listening is public, and a
@@ -142,8 +155,10 @@ the page can show:
   checked", not "no match".
 - **A Last.fm page fails after its retries**: the run finishes and says how many
   pages were lost and that the results may be incomplete.
-- **Last.fm is down at the start**: the form shows a retryable "try again"
-  message and no job starts.
+- **Last.fm is down or refuses access at the start**: both cases return HTTP
+  503 and start no job. An outage shows a retryable "try again" message. When
+  Last.fm refuses the API key (`lastfm_refused`), the response is non-retryable
+  and states that ScrobbleScope's access to Last.fm is being refused.
 - **MusicBrainz or its contact setting is missing**: the results stay as they
   are and the page says the corrections were skipped.
 - **The database is unreachable**: the run succeeds with every album treated as
@@ -166,9 +181,12 @@ MusicBrainz findings, including "checked, nothing found".
 On a run, one query looks up every album key at once (a single round trip, using
 `unnest` arrays rather than a query per album). A hit supplies metadata with no
 provider call. Misses go through Spotify and Deezer, and one upsert writes the
-new metadata back. Rows older than 30 days are ignored and removed, and a hit
-does not renew its row. If every album hits, the run makes no Spotify or Deezer
-call. The Heatmap never touches the cache.
+new metadata back. Album metadata rows older than 30 days are ignored and
+removed, and a hit does not renew its row. MusicBrainz findings in
+`original_release_cache` are ignored after 365 days
+(`ORIGINAL_RELEASE_TTL_DAYS`), and hits do not renew them either. If every album
+hits, the run makes no Spotify or Deezer call. The Heatmap never touches the
+cache.
 
 Measured on 2026-10-31, with the app on a development machine, a local
 PostgreSQL database and the live providers, for the Last.fm user `flounder14`
@@ -182,6 +200,34 @@ moves the numbers.
 
 The app still runs without a database (a blank `DATABASE_URL` is a supported
 setting), but then every search does every lookup live.
+
+## API credential management
+
+All provider credentials are managed server-side through environment variables,
+with local `.env` files excluded from version control and production
+credentials managed through Fly.io Secrets. Neither the Last.fm API key nor
+Spotify client credentials are exposed to the frontend. Provider requests
+originate from the backend, and centralized log redaction prevents API keys
+from appearing in diagnostic output. CI runs without production provider
+credentials, using mocks and placeholder values instead. Following Last.fm's
+December 2026 transition to Pro-gated API read access, this architecture
+allowed service to be restored by upgrading the API key owner's account,
+without credential rotation, code changes or redeployment.
+
+## Security and data handling
+
+ScrobbleScope employs defense-in-depth practices, including CSRF protection
+through Flask-WTF, production signing-key validation, safe server-to-client
+serialization through Jinja2's `tojson` filter, XSS-conscious DOM rendering,
+and external link isolation. Listener identifiers and listening activity are
+excluded from operational logs, while persistent PostgreSQL caching is
+restricted to shared album metadata rather than personal listening histories.
+Cached provider metadata expires 30 days after it was last fetched; reading it
+from the cache does not extend that. Bounded job concurrency, process-wide
+provider throttling, controlled retries and a circuit breaker on Spotify calls
+mitigate resource exhaustion and upstream API abuse. Automated regression tests
+cover security boundaries, credential handling, provider failures and graceful
+degradation.
 
 ## Built for under $5 a month
 
@@ -211,8 +257,9 @@ engineering in these ways:
   `init_db.py`, which creates the cache tables idempotently with retries. If it
   exits with an error, Fly rolls the deploy back.
 - **Rate limits as a budget**: one machine shares every provider's limit across
-  all jobs, so each provider has a process-wide throttle plus a per-job
-  limiter. That is why corrections run after the results, not before.
+  all jobs. Each provider uses a process-wide throttle plus a per-loop limiter,
+  one per running job. Each precheck lookup also runs on its own event loop.
+  That is why corrections run after the results, not before.
 
 Merging to `main` deploys to Fly.io. See [DEPLOY.md](docs/DEPLOY.md) for the
 commands, the MusicBrainz contact, the idle exit and the Deezer egress
