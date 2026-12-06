@@ -1,6 +1,25 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0039
 
+### 2026-12-05 - Move the contributor and deploy guides out of the repository root
+
+Side task, no batch tag, branch `docs/s2-readme-diagrams` (plan
+`docs/superpowers/plans/2026-12-05-s2-docs-and-root-hygiene.md`, Task 1):
+moves `CONTRIBUTING.md` and `CODE_OF_CONDUCT.md` into `.github/`, and moves
+`DEPLOY.md` and `DEVELOPMENT.md` into `docs/`. Live citations and relative
+links were repointed across `AGENTS.md`, `README.md`, `docs/AGENT_DOC_MAP.md`,
+`docs/architecture/runtime-system.md`, `fly.toml`, `docs/DEVELOPMENT.md`, and
+`.github/CONTRIBUTING.md`. O-S2-3 supersedes the root list in
+`BATCH23_DEFINITION.md` Root cleanup (line 273) for these four files; that
+definition is not edited (owner ruling O-S2-6). Moved files:
+`docs/DEVELOPMENT.md`, `docs/DEPLOY.md`, `.github/CONTRIBUTING.md`, and
+`.github/CODE_OF_CONDUCT.md`.
+
+Deviations: none.
+
+Validation: docs only. `pytest -q` -- **3136 passed**; `linkcheck.py`,
+`doc_state_sync.py --check`, and `pre-commit run --all-files` pass.
+
 ### 2026-12-05 - Plan S2: fix rounds 3 and 4 after the outside reads
 
 Side task, no batch tag, branch `docs/s2-readme-diagrams`: amends the plan

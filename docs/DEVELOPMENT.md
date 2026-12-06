@@ -310,6 +310,56 @@ usage: smoke_cache_check.py [-h] [--base-url BASE_URL] [--username USERNAME]
 
 Point `--base-url` at a local instance, never at production without the owner's approval.
 
+## How agents and tools keep this repository on track
+
+The control plane exists to stop coding agents from losing state across sessions and undoing prior decisions. In the owner's account (2026-12-05), development began in spring 2025 before integrated development environment (IDE) coding agents existed, and agents repeatedly drifted without onboarding. This repository's git history starts at `0ea23135` on 2025-05-19, so that earlier work sits outside git history.
+
+To keep agents aligned, the owner introduced spec-driven batches with `BATCHN_DEFINITION.md` files and work packages (WPs) "to keep them on rails". In that account, `docs/agents/PLAYBOOK.md`, WPs and specs form cross-agent memory, and docsync rotates records into a held archive on purpose. The owner treats the control plane as part of the development process rather than a product.
+
+Before pull request (PR) #291 (`fb4c96db`, 2026-10-31) cut this page to 323 lines, the pre-rewrite guide at `3ca1f53b` held 1,009 lines (`git show 3ca1f53b:DEVELOPMENT.md | wc -l`). That version documented four failures behind this design:
+
+- **Drift**: agents edit related files with conflicting views of repository state
+- **Regression**: a new session reverses a deliberate fix because no record explains why it exists
+- **Token bloat**: one catch-up file (an early `STATUS.md` of about 400 lines) consumes context before work starts
+- **Lost reasoning**: an automated reviewer flags a deliberate workaround without seeing the bug history behind it
+
+To prevent those failures, state lives in single-concern files rather than chat transcripts. Those files are `AGENTS.md`, `docs/agents/PLAYBOOK.md`, `.claude/SESSION_CONTEXT.md`, `docs/agents/AGENT_NOTES.md`, `docs/agents/HANDOFF_PROMPT.md`, `docs/agents/FINDINGS.md`, `docs/history/` and `docs/logarchive/`. Each batch commits its `BATCHN_DEFINITION.md` target before WPs begin and archives it at close-out. Contributors also log code-review suggestions and judge them against recorded history instead of applying them blindly (`3ca1f53b`).
+
+### How big the control plane is
+
+In the owner's account (2026-12-05), docsync and the worktree guard together outweigh the application by line count. Measured at this commit, docsync plus the worktree guard total 10,666 lines (`git ls-files 'scripts/docsync/*.py' 'scripts/doc_state_sync.py' 'scripts/dev/docsync_preflight.py' 'scripts/dev/install_docsync_hook.py' 'scripts/dev/*worktree*' 'scripts/dev/check_worktree_alignment.py' | xargs cat | wc -l`), versus 9,450 lines (`git ls-files 'scrobblescope/*.py' 'app.py' | xargs cat | wc -l`) in the application:
+
+- **Application**: 9,246 lines (`git ls-files 'scrobblescope/*.py' | xargs cat | wc -l`) in `scrobblescope/`, plus 204 lines (`wc -l < app.py`) in `app.py`
+- **Documentation sync**: 8,304 lines (`git ls-files 'scripts/docsync/*.py' | xargs cat | wc -l`) in `scripts/docsync/`, 14 lines (`wc -l < scripts/doc_state_sync.py`) in `scripts/doc_state_sync.py`, 685 lines (`wc -l < scripts/dev/docsync_preflight.py`) in `scripts/dev/docsync_preflight.py` and 476 lines (`wc -l < scripts/dev/install_docsync_hook.py`) in `scripts/dev/install_docsync_hook.py`
+- **Worktree alignment guard**: 1,187 lines (`git ls-files 'scripts/dev/*worktree*' 'scripts/dev/check_worktree_alignment.py' | xargs cat | wc -l`) across the entry point, facade and seven guard modules
+- **Frontend browser gate**: 14,044 lines (`git ls-files 'scripts/dev/*frontend_gate*' | xargs cat | wc -l`) across `scripts/dev/frontend_gate.py` and 16 sibling check modules
+- **Tooling test suites**: 13,747 lines (`git ls-files 'tests/*docsync*' | xargs cat | wc -l`) for docsync, 2,030 lines (`git ls-files 'tests/*worktree*' | xargs cat | wc -l`) for the worktree guard and 5,841 lines (`git ls-files 'tests/*frontend_gate*' | xargs cat | wc -l`) for the frontend gate
+
+### Why each subsystem works the way it does
+
+The first sync script (`a7f2dc05`, 2026-02-20) replaced manual rotation of `docs/agents/PLAYBOOK.md` Section 4. Three manual edits had produced duplicate entries, broken boundary markers and stale remarks (`3ca1f53b`). PR #49 (`9151b61f`, 2026-02-25) and PR #52 split the script into `scripts/docsync/`, and PR #38 made `.claude/SESSION_CONTEXT.md` optional. Later updates added bootstrap, archive and close-out checks (PRs #217, #234, #235, #284 and #290).
+
+The checker emits 24 diagnostic codes (`DOC001`-`DOC020` and `DOC023`-`DOC026`): `DOC024`, `DOC025` and the grandfathered count in `DOC023` warn, while the rest block. See [docs/architecture/documentation-tooling.md](architecture/documentation-tooling.md) for the full DOC catalogue and module map. Archive pages split at the `max_lines = 500` limit in `config/docsync.toml` without splitting an entry, and cold migration requires an explicit ISO date. For writes, `scripts/docsync/transaction.py` uses `.docsync.lock`, `.docsync.journal` and `os.replace` swaps without per-write `fsync` (`3ca1f53b`).
+
+The worktree guard (`65a8200c`, 2026-08-05; PRs #169, #170 and #171) compares commit ancestry against tree equality. That check began after GitHub rebase merges on PRs #163, #165 and #168 left linked branches both ahead and behind `main` with identical trees. It runs as an advisory hook because a commit-blocking gate would reject feature or stacked review-fix branches (`3ca1f53b`). Because worktrees share one `.venv`, the first bootstrap run allows system Python with standard-library modules only, then prints the `.venv` paths.
+
+The browser gate (`20dfe0d7`, 2026-08-23; split into modules in PRs #239 and #240) serves the real Flask app on loopback port `0` and closes it in a `finally` block (`3ca1f53b`). It inspects `getComputedStyle`, alpha-composited contrast and single-stylesheet isolation instead of reading CSS class names or taking screenshots. It measures mobile, 1080p, 1440p, 4K and wide touch viewports, enforcing 44 px minimum touch targets without CSS `zoom` workarounds.
+
+### Real defects that shaped the checks
+
+Four recorded findings show how real failures drove the current rules:
+
+- **Rebase-merge divergence (`F-WORKTREE-1`)**: rebase merges after PRs #163, #165 and #168 left linked branches history-diverged with identical trees, prompting the read-only tree-comparison guard ([FINDINGS_ARCHIVE_0001.md](history/findings/pages/FINDINGS_ARCHIVE_0001.md))
+- **Filter before count (`F-WORKTREE-5`)**: dropping display-unsafe branch names before counting distinct candidates hid conflicting Section 3 metadata until PR #170 changed the parser to count first ([FINDINGS_ARCHIVE_0001.md](history/findings/pages/FINDINGS_ARCHIVE_0001.md))
+- **Same-date test count shadow (`F-DOCSYNC-11`)**: ranking a morning side-task count above a later batch entry rejected real test totals until explicit test-count pinning in `config/docsync.toml` replaced prose position ([FINDINGS_ARCHIVE_0006.md](history/findings/pages/FINDINGS_ARCHIVE_0006.md))
+- **Early work-package closure (`F-DOCSYNC-15`)**: counting every `WP-<n>` heading tag as finished advanced the dashboard on the first commit of a multi-commit package until `**Status:** WP-N complete` became required ([FINDINGS_ARCHIVE_0006.md](history/findings/pages/FINDINGS_ARCHIVE_0006.md))
+
+### Reuse and planned extraction
+
+In the owner's account (2026-12-05), the sibling repository `font-kit-studio` reused the browser gate in CI. Its `.github/workflows/quality-gate.yml` (line 161) runs `scripts/dev/frontend_gate.py` against Chromium and Firefox using a 9-module port with no docsync or worktree-guard files.
+
+[docs/agents/AGENT_NOTES.md](agents/AGENT_NOTES.md) records the owner's intent (2026-08-25) to extract this workflow into a reusable template. Two deferred plans, `docs/superpowers/plans/2026-09-12-repository-agnostic-plan-spec-guards.md` and `docs/superpowers/plans/2026-09-12-reusable-frontend-ci-verification-components.md`, outline that extraction as its own unscheduled future batch rather than a side task. This remains a plan, not a committed schedule. Until that batch opens, keep repository-specific facts in `config/docsync.toml` and `config/frontend_gate_checks.toml` so extraction stays inexpensive.
+
 ## Troubleshooting
 
 - **`ERROR WT012 detached HEAD`**: you are on a detached checkout. Create or switch to a named branch with the owner's direction, as the remediation line says. The guard never switches branches for you.
