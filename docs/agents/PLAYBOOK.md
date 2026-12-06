@@ -239,6 +239,27 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Update architecture runtime and sequence diagrams
+
+Side task, no batch tag (Plan S2 Task 5): updates `docs/architecture/runtime-system.md`,
+`docs/architecture/heatmap-sequence.md`, `docs/architecture/top-albums-sequence.md`,
+and `docs/ARCHITECTURE.md` against the current tree. Adds `routes/precheck.py`,
+`routes/admission.py`, provider limiters (`utils.py` `get_*_limiter`), missing
+route nodes (`/heatmap_data`, `/csrf-token`, and the five POST handlers), and
+missing module edges (`Album --> Enrichment`, `Enrichment --> Domain`) in
+`runtime-system.md`; adds the `Verdict.REFUSED` (`lastfm_refused`, HTTP 503,
+non-retryable) precheck branch and limiter call to both sequence diagrams;
+adds the conditional `/csrf-token` retry on `csrf_invalid` and client notes
+for the streamgraph halo, play-rank colours, and dismissible `#stream-panel`
+in `heatmap-sequence.md`; and refreshes `docs/ARCHITECTURE.md` verification
+date to `2026-12-05` while noting three un-drawn `frontend-gate` slice edges
+in untouched `docs/architecture/documentation-tooling.md`.
+
+Deviations: none.
+
+Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run --all-files`
+and `doc_state_sync.py --check` pass.
+
 ### 2026-12-05 - Plan S2 Task 2: recapture README screenshots at 2x resolution
 
 Side task, no batch tag, branch `docs/s2-readme-diagrams`: recaptures
@@ -299,26 +320,3 @@ Deviations: none.
 
 Validation: docs only. `pytest -q` -- **3136 passed**; `linkcheck.py`,
 `doc_state_sync.py --check`, and `pre-commit run --all-files` pass.
-
-### 2026-12-05 - Plan S2: fix rounds 3 and 4 after the outside reads
-
-Side task, no batch tag, branch `docs/s2-readme-diagrams`: amends the plan
-`docs/superpowers/plans/2026-12-05-s2-docs-and-root-hygiene.md` after two
-outside reads (Codex, 22 findings; DeepSeek, a citation fact-check) and a
-re-review, each row verified first. Every commit runs the full AGENTS.md
-procedure (`pytest -q`, `pre-commit run --all-files`, `--check`); the
-post-landing gate-runner stays scoped. Acceptance searches exclude this
-plan and dated entries. `/csrf-token` is drawn only as the Listening retry
-after `csrf_invalid`. Frozen subjects fit 72 characters. The
-execution-record commit carries its own entry. The Gemini route runs
-Antigravity Orchestrator mode (owner ruling O-S2-7): briefs built with a
-stated header, worktrees `C:/ssw/g<N>` whose patches carry new files, only
-the orchestrator lands, and it stops after each wave until Claude's
-reviews pass (AGENTS.md step 7). Rows judged not defects are recorded in
-Settled 12-16.
-
-Deviations: fix round 3 replaced two identical plan lines with a scripted
-string replace instead of the Edit tool; the result was asserted twice.
-
-Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run
---all-files` and `doc_state_sync.py --check` pass.

@@ -1,6 +1,29 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0039
 
+### 2026-12-05 - Plan S2: fix rounds 3 and 4 after the outside reads
+
+Side task, no batch tag, branch `docs/s2-readme-diagrams`: amends the plan
+`docs/superpowers/plans/2026-12-05-s2-docs-and-root-hygiene.md` after two
+outside reads (Codex, 22 findings; DeepSeek, a citation fact-check) and a
+re-review, each row verified first. Every commit runs the full AGENTS.md
+procedure (`pytest -q`, `pre-commit run --all-files`, `--check`); the
+post-landing gate-runner stays scoped. Acceptance searches exclude this
+plan and dated entries. `/csrf-token` is drawn only as the Listening retry
+after `csrf_invalid`. Frozen subjects fit 72 characters. The
+execution-record commit carries its own entry. The Gemini route runs
+Antigravity Orchestrator mode (owner ruling O-S2-7): briefs built with a
+stated header, worktrees `C:/ssw/g<N>` whose patches carry new files, only
+the orchestrator lands, and it stops after each wave until Claude's
+reviews pass (AGENTS.md step 7). Rows judged not defects are recorded in
+Settled 12-16.
+
+Deviations: fix round 3 replaced two identical plan lines with a scripted
+string replace instead of the Edit tool; the result was asserted twice.
+
+Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run
+--all-files` and `doc_state_sync.py --check` pass.
+
 ### 2026-12-05 - Plan S2: documentation accuracy and root hygiene
 
 Side task, no batch tag, branch `docs/s2-readme-diagrams`: adds the plan

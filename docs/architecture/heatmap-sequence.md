@@ -1,6 +1,6 @@
 # Heatmap request and rendering sequence
 
-Last updated: 2026-10-28
+Last updated: 2026-12-05
 
 This diagram is the canonical owner of the heatmap pipeline sequence. Partial
 Last.fm data is a successful result with a warning, while terminal fetch
@@ -20,22 +20,32 @@ sequenceDiagram
     User->>UI: Open /heatmap and enter username
     UI->>Routes: POST /heatmap_loading + CSRF token
     Note over UI,Routes: /heatmap is the canonical page. /loading stays the transient job route
+    opt POST answers 400 with error_code csrf_invalid
+        Routes-->>UI: JSON 400 csrf_invalid, retryable true
+        UI->>Routes: GET /csrf-token
+        Routes-->>UI: JSON 200 fresh csrf_token
+        UI->>Routes: Retry POST /heatmap_loading once with fresh token
+    end
     Routes->>Routes: Trim and require username
     alt Username missing
         Routes-->>UI: JSON 400
     else Username present
-        Routes->>LastFM: Check that the user exists
-        alt Validation service unavailable
-            LastFM-->>Routes: Exception
-            Routes-->>UI: JSON 503, retryable true
-        else User not found
+        Routes->>LastFM: Check user exists, then recent listening is public (routes/precheck.py via get_lastfm_limiter on cache miss)
+        alt Validation service unavailable (Verdict.UNAVAILABLE)
+            LastFM-->>Routes: ProviderError or timeout
+            Routes-->>UI: JSON 503, retryable true, no job
+        else Last.fm refused ScrobbleScope's key (Verdict.REFUSED)
+            LastFM-->>Routes: ProviderError refused
+            Routes-->>UI: JSON 503 lastfm_refused, retryable false, no job
+        else User not found (Verdict.MISSING)
             LastFM-->>Routes: exists false
-            Routes-->>UI: JSON 404, retryable false
-        else Recent listening is private (HTTP 403, error 17)
+            Routes-->>UI: JSON 404 user_not_found, retryable false
+        else Recent listening is private (Verdict.PRIVATE, error 17)
             LastFM-->>Routes: private
             Routes-->>UI: JSON 403 private_profile, retryable false
-        else User exists and listening is public
+        else User exists and listening is public (Verdict.PUBLIC)
             LastFM-->>Routes: exists true, public
+            Note over Routes,Worker: routes/admission.py runs expire_stale, acquire_job_slot, jobs.create, and start_job_thread
             Routes->>Jobs: expire_stale()
             Routes->>Worker: acquire_job_slot()
             alt Slot exhausted
@@ -125,6 +135,9 @@ sequenceDiagram
                 Routes-->>UI: JSON 200, ready true + results
                 UI->>UI: Render responsive SVG and the published KPIs
                 Note over UI: On desktop widths, when weekly_artists is valid, the streamgraph is drawn under the grid
+                Note over UI: Halo (.stream-halo) wraps the top-10 stack by STREAM_HALO_FACTOR 0.25 of other plays split top and bottom, toggled by #stream-context-toggle
+                Note over UI: Play-rank colours map ranks 0-9 to the 10-stop STREAM_PALETTE (orange to purple) for light and dark themes and recolour on data-theme change
+                Note over UI: Dismissible #stream-panel opens beside the hovered or arrow-focused week (with column guide, grid ring, and 0.25 layer dimming), hides on pointerleave, blur, or Escape
             else Results not stored yet
                 Routes-->>UI: JSON 202, ready false
                 UI->>UI: Restart polling

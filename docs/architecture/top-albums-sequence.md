@@ -33,17 +33,20 @@ sequenceDiagram
     alt A field is missing, malformed, or outside what the form offers
         Routes-->>Browser: index.html + error naming the field, no lookup made
     else Input valid
-        Routes->>LastFM: Check that the user exists (and read the registration year), then that recent listening is public
+        Routes->>LastFM: Check user exists (with registration year), then recent listening is public (routes/precheck.py via get_lastfm_limiter on cache miss)
         alt User not found
             Routes-->>Browser: index.html + "not found" message, no privacy check made
         else Recent listening is private (HTTP 403, error 17)
             Routes-->>Browser: index.html + private-profile message
-        else Last.fm cannot answer, or not within the pre-check timeout
-            Routes-->>Browser: index.html + "Validation service unavailable. Try again.", HTTP 503, no job created
+        else Last.fm cannot answer, or not within the pre-check timeout (Verdict.UNAVAILABLE)
+            Routes-->>Browser: index.html + "Validation service unavailable. Try again.", HTTP 503, retryable, no job created
+        else Last.fm refused ScrobbleScope's key (Verdict.REFUSED -> lastfm_refused)
+            Routes-->>Browser: index.html + refused message, HTTP 503, non-retryable, no job created
         else Year predates the registration year
             Routes-->>Browser: index.html + error
         else Registration year satisfied or unknown
             Note over Routes,LastFM: Only the registration-year comparison is optional, an unknown year is not compared. A failed lookup refuses and never proceeds
+            Note over Routes,Worker: routes/admission.py runs expire_stale, acquire_job_slot, jobs.create, and start_job_thread
             Routes->>Jobs: expire_stale()
             Routes->>Worker: acquire_job_slot()
             alt Slot exhausted
