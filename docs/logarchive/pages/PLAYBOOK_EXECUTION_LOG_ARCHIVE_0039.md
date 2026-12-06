@@ -1,6 +1,27 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0039
 
+### 2026-12-05 - Update architecture runtime and sequence diagrams
+
+Side task, no batch tag (Plan S2 Task 5): updates `docs/architecture/runtime-system.md`,
+`docs/architecture/heatmap-sequence.md`, `docs/architecture/top-albums-sequence.md`,
+and `docs/ARCHITECTURE.md` against the current tree. Adds `routes/precheck.py`,
+`routes/admission.py`, provider limiters (`utils.py` `get_*_limiter`), missing
+route nodes (`/heatmap_data`, `/csrf-token`, and the five POST handlers), and
+missing module edges (`Album --> Enrichment`, `Enrichment --> Domain`) in
+`runtime-system.md`; adds the `Verdict.REFUSED` (`lastfm_refused`, HTTP 503,
+non-retryable) precheck branch and limiter call to both sequence diagrams;
+adds the conditional `/csrf-token` retry on `csrf_invalid` and client notes
+for the streamgraph halo, play-rank colours, and dismissible `#stream-panel`
+in `heatmap-sequence.md`; and refreshes `docs/ARCHITECTURE.md` verification
+date to `2026-12-05` while noting three un-drawn `frontend-gate` slice edges
+in untouched `docs/architecture/documentation-tooling.md`.
+
+Deviations: none.
+
+Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run --all-files`
+and `doc_state_sync.py --check` pass.
+
 ### 2026-12-05 - Plan S2 Task 2: recapture README screenshots at 2x resolution
 
 Side task, no batch tag, branch `docs/s2-readme-diagrams`: recaptures

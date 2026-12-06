@@ -214,6 +214,21 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Plan S2: record execution of Tasks 1 through 6
+
+Side task, no batch tag, branch `docs/s2-readme-diagrams`: fills the
+`## Execution record` table in
+`docs/superpowers/plans/2026-12-05-s2-docs-and-root-hygiene.md` with the
+commit SHAs, dates, and gate results for T1 (`2f8129ed`), T2 (`8519860d`,
+with viewport addendum `67757269`), T5 (`f27ec8fc`), T3 (`3d206a43`), T4
+(`1dbdfdd0`), and T6 (`437a8adc`). Leaves the `Pull request` row blank and
+holds push, PR creation, and branch cleanup for owner review.
+
+Deviations: none.
+
+Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run
+--all-files` and `doc_state_sync.py --check` pass.
+
 ### 2026-12-05 - Plan S2 Task 6: clear merged side tasks and record work order outcomes
 
 Side task, no batch tag, branch `docs/s2-readme-diagrams`: updates
@@ -277,24 +292,3 @@ numbers via `shutil.which("bash")` targeting Git Bash (`measured=14, bad=0`).
 Validation: docs only. `pytest -q` -- **3136 passed**; `linkcheck.py`,
 `facts.py`, `doc_state_sync.py --check`, and `pre-commit run --all-files`
 pass.
-
-### 2026-12-05 - Update architecture runtime and sequence diagrams
-
-Side task, no batch tag (Plan S2 Task 5): updates `docs/architecture/runtime-system.md`,
-`docs/architecture/heatmap-sequence.md`, `docs/architecture/top-albums-sequence.md`,
-and `docs/ARCHITECTURE.md` against the current tree. Adds `routes/precheck.py`,
-`routes/admission.py`, provider limiters (`utils.py` `get_*_limiter`), missing
-route nodes (`/heatmap_data`, `/csrf-token`, and the five POST handlers), and
-missing module edges (`Album --> Enrichment`, `Enrichment --> Domain`) in
-`runtime-system.md`; adds the `Verdict.REFUSED` (`lastfm_refused`, HTTP 503,
-non-retryable) precheck branch and limiter call to both sequence diagrams;
-adds the conditional `/csrf-token` retry on `csrf_invalid` and client notes
-for the streamgraph halo, play-rank colours, and dismissible `#stream-panel`
-in `heatmap-sequence.md`; and refreshes `docs/ARCHITECTURE.md` verification
-date to `2026-12-05` while noting three un-drawn `frontend-gate` slice edges
-in untouched `docs/architecture/documentation-tooling.md`.
-
-Deviations: none.
-
-Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run --all-files`
-and `doc_state_sync.py --check` pass.

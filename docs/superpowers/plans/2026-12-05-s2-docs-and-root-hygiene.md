@@ -980,10 +980,10 @@ Unchanged: PNG only, uncompressed, `device_scale_factor=2`, `IHDR width == 2W >=
 
 | Task | Commit | Date | Gate result |
 |---|---|---|---|
-| T1 | | | |
-| T2 | | | |
-| T3 | | | |
-| T4 | | | |
-| T5 | | | |
-| T6 | | | |
+| T1 | `2f8129ed` | 2026-12-05 | `pytest -q` 3136 passed; `pre-commit` + `docsync --check` + `linkcheck` pass |
+| T2 | `8519860d` (addendum `67757269`) | 2026-12-05 | `pytest -q` 3136 passed; `pre-commit` + `docsync --check` + PNG/IHDR checks pass |
+| T3 | `3d206a43` | 2026-12-05 | `pytest -q` 3136 passed; `pre-commit` + `docsync --check` + `facts.py` + `linkcheck` pass |
+| T4 | `1dbdfdd0` | 2026-12-05 | `pytest -q` 3136 passed; `pre-commit` + `docsync --check` + content check + `linkcheck` pass |
+| T5 | `f27ec8fc` | 2026-12-05 | `pytest -q` 3136 passed; `pre-commit` + `docsync --check` + `mmdc` + content check + `linkcheck` pass |
+| T6 | `437a8adc` | 2026-12-05 | `pytest -q` 3136 passed; `pre-commit` + `docsync --check` + `linkcheck` pass |
 | Pull request | | | |
