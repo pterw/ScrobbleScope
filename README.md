@@ -35,7 +35,7 @@ The app runs on one small Fly.io machine, so it keeps a bounded set of
 background jobs and holds job state in memory, with no queue broker. Below are
 the pipelines, what happens when a provider fails, the cache, the cost ceiling
 and the stack. The details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
-[DEPLOY.md](DEPLOY.md) and [DEVELOPMENT.md](DEVELOPMENT.md).
+[docs/DEPLOY.md](docs/DEPLOY.md) and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 <table>
   <tr>
@@ -214,7 +214,7 @@ engineering in these ways:
   all jobs, so each provider has a process-wide throttle plus a per-job
   limiter. That is why corrections run after the results, not before.
 
-Merging to `main` deploys to Fly.io. See [DEPLOY.md](DEPLOY.md) for the
+Merging to `main` deploys to Fly.io. See [DEPLOY.md](docs/DEPLOY.md) for the
 commands, the MusicBrainz contact, the idle exit and the Deezer egress
 incident.
 
@@ -245,7 +245,7 @@ pre-commit, including a documentation integrity check that refuses documents
 that contradict each other or the code. The browser gate serves the real app and
 measures the real interface at phone, laptop and 4K sizes. The README carries
 no test or coverage number on purpose: a number typed into a document is wrong
-the next time anyone commits. [DEVELOPMENT.md](DEVELOPMENT.md) shows each tool
+the next time anyone commits. [DEVELOPMENT.md](docs/DEVELOPMENT.md) shows each tool
 running.
 
 ## Getting started
@@ -340,19 +340,19 @@ python scripts/doc_state_sync.py --check
 ```
 
 `pytest -q` includes browser tests under `tests/frontend/`, so a local run needs
-the Playwright Chromium build. DEVELOPMENT.md covers browser setup, the
+the Playwright Chromium build. docs/DEVELOPMENT.md covers browser setup, the
 frontend gate and the other tools.
 
 ## Where to go next
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): modules, request flow and the
   sequence diagrams.
-- [DEPLOY.md](DEPLOY.md): Fly.io deployment, the idle exit and the Deezer
+- [DEPLOY.md](docs/DEPLOY.md): Fly.io deployment, the idle exit and the Deezer
   egress incident.
-- [DEVELOPMENT.md](DEVELOPMENT.md): how the project is built and which tools
+- [DEVELOPMENT.md](docs/DEVELOPMENT.md): how the project is built and which tools
   guard it.
-- [CONTRIBUTING.md](CONTRIBUTING.md) and the
-  [Code of Conduct](CODE_OF_CONDUCT.md): sending a change.
+- [CONTRIBUTING.md](.github/CONTRIBUTING.md) and the
+  [Code of Conduct](.github/CODE_OF_CONDUCT.md): sending a change.
 - [GitHub issues](https://github.com/pterw/ScrobbleScope/issues): bug reports
   and suggestions.
 

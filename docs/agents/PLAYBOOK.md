@@ -239,6 +239,25 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Move the contributor and deploy guides out of the repository root
+
+Side task, no batch tag, branch `docs/s2-readme-diagrams` (plan
+`docs/superpowers/plans/2026-12-05-s2-docs-and-root-hygiene.md`, Task 1):
+moves `CONTRIBUTING.md` and `CODE_OF_CONDUCT.md` into `.github/`, and moves
+`DEPLOY.md` and `DEVELOPMENT.md` into `docs/`. Live citations and relative
+links were repointed across `AGENTS.md`, `README.md`, `docs/AGENT_DOC_MAP.md`,
+`docs/architecture/runtime-system.md`, `fly.toml`, `docs/DEVELOPMENT.md`, and
+`.github/CONTRIBUTING.md`. O-S2-3 supersedes the root list in
+`BATCH23_DEFINITION.md` Root cleanup (line 273) for these four files; that
+definition is not edited (owner ruling O-S2-6). Moved files:
+`docs/DEVELOPMENT.md`, `docs/DEPLOY.md`, `.github/CONTRIBUTING.md`, and
+`.github/CODE_OF_CONDUCT.md`.
+
+Deviations: none.
+
+Validation: docs only. `pytest -q` -- **3136 passed**; `linkcheck.py`,
+`doc_state_sync.py --check`, and `pre-commit run --all-files` pass.
+
 ### 2026-12-05 - Plan S2: fix rounds 3 and 4 after the outside reads
 
 Side task, no batch tag, branch `docs/s2-readme-diagrams`: amends the plan
@@ -302,28 +321,4 @@ Deviations: a change to `scrobblescope/utils.py` code beyond S1's docstring
 edit, taken because S1 made the leak grow with every validation.
 
 Validation: `pytest -q` -- **3136 passed** (3135 plus one case; the landing
-gate-runner runs the scoped gates).
-
-### 2026-12-05 - Send every Last.fm call through one throttled path
-
-Side task, no batch tag, branch `fix/s1-lastfm-call-path` (plan
-`docs/superpowers/plans/2026-12-04-s1-lastfm-call-path.md`, Task 2, landed as
-`a28dd8d5`; closes #294): `scrobblescope/lastfm.py` builds every request in
-`_lastfm_request` and sends every uncached one through `_call_lastfm` under
-`get_lastfm_limiter()`, so the prechecks are throttled with the jobs; a
-cache hit takes no limiter and is never stored again. The body's error
-number decides the outcome before the HTTP status: 33, 10 and 26 are a
-refusal (`lastfm_refused`, not retried), 29 and HTTP 429 are rate
-limiting (a page-1 exhaustion ends the job as `lastfm_rate_limited`; the
-prechecks never wait on `Retry-After`), and an unexpected number logs at
-ERROR with the status and the number, never the key or the username. The
-`get_lastfm_limiter` docstring says the 10/s default is a measured
-instantaneous cap and that nothing enforces the ToS five-minute average.
-`tests/services/test_lastfm_service.py` and `tests/test_lastfm_job_results.py`
-pin the outcome tables. Plan Task 2 boxes ticked.
-
-Deviations: none beyond those the task review accepted (two tests merged
-into the answer matrix, one renamed).
-
-Validation: `pytest -q` -- **3221 passed** (3185 plus 36 cases; the landing
 gate-runner runs the scoped gates).

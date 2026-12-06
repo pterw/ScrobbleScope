@@ -497,7 +497,7 @@ Agents must check their work against this list before committing.
 16. **Debugging a provider-wide 403 as a code defect (F-OPS-1, incident
     2026-10-28):** every call to one provider refused from production
     while local runs work means check the machine's egress IP first, not
-    the code; the probe and the fix are in `DEPLOY.md`, "Deezer blocks the
+    the code; the probe and the fix are in `docs/DEPLOY.md`, "Deezer blocks the
     machine's egress address".
 
 ---

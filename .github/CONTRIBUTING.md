@@ -45,7 +45,7 @@ Please note that as the project evolves, these guidelines for pull requests migh
 
 ## Setting Up Your Development Environment
 
-Follow [Getting Started in the README](README.md#getting-started) for the
+Follow [Getting Started in the README](../README.md#getting-started) for the
 virtual environment, development dependencies, API credentials, and local
 startup. Keep setup instructions there so the two guides do not drift apart.
 

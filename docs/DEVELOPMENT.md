@@ -1,6 +1,6 @@
 # Developing ScrobbleScope
 
-This page takes you from a fresh clone to a passing test run, then shows each development tool running with a short excerpt of its real output. It is explanatory and grants no agent authority: `AGENTS.md` owns the rules that agents and contributors follow, and nothing here overrides it. For what the product does, read the [README](README.md). For how the code is built, read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). For deploying, read [DEPLOY.md](DEPLOY.md).
+This page takes you from a fresh clone to a passing test run, then shows each development tool running with a short excerpt of its real output. It is explanatory and grants no agent authority: `AGENTS.md` owns the rules that agents and contributors follow, and nothing here overrides it. For what the product does, read the [README](../README.md). For how the code is built, read [docs/ARCHITECTURE.md](ARCHITECTURE.md). For deploying, read [DEPLOY.md](DEPLOY.md).
 
 Every output block below was captured from a real run on 2026-10-31 at the commit this page was written against. Lines cut for length are marked `...`. Counts and timings change from run to run, so treat them as examples. The suite counts are written as `<N>` because `config/docsync.toml` pins the real number.
 
@@ -20,7 +20,7 @@ The tools on this page are the checks behind that rule:
 
 ## Set up
 
-Follow [Getting Started in the README](README.md#getting-started) for the prerequisites, the clone, the virtual environment, the install and the Last.fm and Spotify credentials. Install `requirements-dev.txt` instead of `requirements.txt`, because it adds the test and lint tools. This section covers what a contributor needs on top.
+Follow [Getting Started in the README](../README.md#getting-started) for the prerequisites, the clone, the virtual environment, the install and the Last.fm and Spotify credentials. Install `requirements-dev.txt` instead of `requirements.txt`, because it adds the test and lint tools. This section covers what a contributor needs on top.
 
 A linked git worktree reuses the primary checkout's `.venv`, so never create a second one. `AGENTS.md` ("Environment Setup" and "Session Bootstrap (in order)") explains how to find the qualified Python path from a worktree. Every pinned package is listed in `requirements.txt` or `requirements-dev.txt`; ask the owner before you add one.
 
@@ -62,7 +62,7 @@ The block binds loopback only, requests the home page once and stops the server 
 
 ### Run with the database cache
 
-The Postgres cache turns on when `DATABASE_URL` is set in `.env`. Without it the app runs and treats every album as a cache miss. [docs/agents/AGENT_NOTES.md](docs/agents/AGENT_NOTES.md) holds the local container name, volume and connection string. With the `ss-postgres` container created, one command starts the container and then the app:
+The Postgres cache turns on when `DATABASE_URL` is set in `.env`. Without it the app runs and treats every album as a cache miss. [docs/agents/AGENT_NOTES.md](agents/AGENT_NOTES.md) holds the local container name, volume and connection string. With the `ss-postgres` container created, one command starts the container and then the app:
 
 ```bash
 python scripts/dev/dev_start.py
@@ -77,7 +77,7 @@ DATABASE_URL not set <em dash> skipping schema init (local dev mode)
 
 The real line has an em dash where this page shows `<em dash>`, because the page is ASCII only.
 
-No database was reachable for the captures on this page, so none of them exercise the cache. The cache behaviour is described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+No database was reachable for the captures on this page, so none of them exercise the cache. The cache behaviour is described in [docs/ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Run the tests
 

@@ -253,7 +253,7 @@ silent:
   and the next request starts the machine. Fly's own autostop is off because
   it cannot see background work. In-memory jobs and results end with the
   process, so their lifetime is the idle window, not the 2-hour expiry. See
-  `DEPLOY.md` "Idle exit".
+  `docs/DEPLOY.md` "Idle exit".
 - **The Spotify cost boundary.** `_MAX_ALBUM_CAP = 500` caps every sort mode
   before any Spotify call, and `partition_albums_by_threshold` splits the
   aggregated albums before enrichment, so albums that miss a play or track
