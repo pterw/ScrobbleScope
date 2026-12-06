@@ -367,7 +367,12 @@ Flask's `app.run` loads the nearest `.env` unless `load_dotenv=False` (`flask/ap
 
 - PNG only, written once by the browser, never re-encoded or optimised (owner: no compression).
 - Device scale factor 2. Each image is one content region `W` CSS px wide, so its IHDR width is `2W`.
-- Results, unmatched and loading: viewport 830 CSS px wide, `640 <= W <= 830`.
+- Loading: viewport 830 CSS px wide, `640 <= W <= 830`.
+- Results: the Artist Spotlight side rail renders beside the leaderboard only at `lg:grid-cols-12`
+  (`@media (width >= 64rem)` = 1024 CSS px, `templates/results.html:133`, `static/css/tailwind.css:1982`,
+  `static/css/results.css:40`), so the viewport is 1024 CSS px wide and `640 <= W <= 1024`.
+- Unmatched: two reason panels render side by side only at `@media (min-width: 1280px)`
+  (`static/css/unmatched.css:36`), so the viewport is 1280 CSS px wide and `640 <= W <= 1280`.
 - Listening: the streamgraph draws only at `window.innerWidth >= MOBILE_MAX_WIDTH` (860 CSS px,
   `static/js/heatmap.js:47`, `:1675`), so the viewport is 1024 CSS px wide and `640 <= W <= 1024`.
 - So every IHDR width is at least 1280 px (twice the old 640). Pick each crop so the text reads at full size.
@@ -431,8 +436,11 @@ app.run(host="127.0.0.1", port=port, debug=False, use_reloader=False, load_doten
      2025).
   2. On the loading page, wait until the progress bar shows a value above 0 and below 100, then screenshot
      `loading_light_albums.png` while the job runs.
-  3. Wait (bounded, up to 10 minutes) for the results page; screenshot `results_light_top_albums.png`.
-  4. Open the unmatched view from the results page; screenshot `unmatched_light_reasons.png`.
+  3. Wait (bounded, up to 10 minutes) for the results page, set the viewport to 1024 px so the side rail
+     renders beside the leaderboard, wait for album artwork and the Artist Spotlight card to load, and
+     screenshot `results_light_top_albums.png`.
+  4. Open the unmatched view from the results page, set the viewport to 1280 px so two reason panels render
+     side by side, wait for artwork to load, and screenshot `unmatched_light_reasons.png`.
   5. Set the viewport to 1024 px, submit the Listening (heatmap) form for `flounder14`, wait (bounded) for the
      streamgraph to draw; screenshot `listening_light_export.png`.
 
@@ -571,7 +579,12 @@ empty, outside code blocks; `HEAD` is the task's base, so staged and unstaged ed
 
 - PNG only, written once by the browser, never re-encoded or optimised (owner: no compression).
 - Device scale factor 2. Each image is one content region `W` CSS px wide, so its IHDR width is `2W`.
-- Results, unmatched and loading: viewport 830 CSS px wide, `640 <= W <= 830`.
+- Loading: viewport 830 CSS px wide, `640 <= W <= 830`.
+- Results: the Artist Spotlight side rail renders beside the leaderboard only at `lg:grid-cols-12`
+  (`@media (width >= 64rem)` = 1024 CSS px, `templates/results.html:133`, `static/css/tailwind.css:1982`,
+  `static/css/results.css:40`), so the viewport is 1024 CSS px wide and `640 <= W <= 1024`.
+- Unmatched: two reason panels render side by side only at `@media (min-width: 1280px)`
+  (`static/css/unmatched.css:36`), so the viewport is 1280 CSS px wide and `640 <= W <= 1280`.
 - Listening: the streamgraph draws only at `window.innerWidth >= MOBILE_MAX_WIDTH` (860 CSS px,
   `static/js/heatmap.js:47`, `:1675`), so the viewport is 1024 CSS px wide and `640 <= W <= 1024`.
 - So every IHDR width is at least 1280 px (twice the old 640). Pick each crop so the text reads at full size.
@@ -944,6 +957,24 @@ Rules and do-not list, verbatim from constraints.md:
 - **Q2 Answered (O-S2-6).** PR #292 put the screenshots in a centred two-column table at `width="400"`.
   Answer: keep that table; the high-resolution captures fill it, and each image links to itself so a click
   shows it full size. A larger image or video below the table is planned for later, out of scope here.
+
+## Addendum (2026-12-05, Task 2 screenshot viewport conflict)
+
+Task 2's initial capture at `830 CSS px` showed that two constraints in the original Screenshot rules could
+not hold simultaneously: `docs/images/results_light_top_albums.png` required Artist Spotlight to be visible
+beside the Top Albums table, while `templates/results.html:133` places the side rail via `lg:grid-cols-12`
+(`@media (width >= 64rem)` = `1024 px` in `static/css/tailwind.css:1982` and `static/css/results.css:40`),
+stacking `#artist-spotlight-card` below the 54-row table at `830 px`. Similarly, `static/css/unmatched.css:36`
+opens the two-column reason panel layout only at `@media (min-width: 1280px)`. Extending the breakpoint
+pattern already used for Listening (`1024 px` for `MOBILE_MAX_WIDTH = 860`):
+
+- Loading stays at viewport `830 CSS px` (`640 <= W <= 830`).
+- Results uses viewport `1024 CSS px` (`640 <= W <= 1024`) so Artist Spotlight sits beside the leaderboard.
+- Unmatched uses viewport `1280 CSS px` (`640 <= W <= 1280`) so two reason panels render side by side.
+- Listening stays at viewport `1024 CSS px` (`640 <= W <= 1024`).
+
+Unchanged: PNG only, uncompressed, `device_scale_factor=2`, `IHDR width == 2W >= 1280`, and README
+`D = min(400, IHDR width / 2) = 400`.
 
 ## Execution record
 

@@ -239,6 +239,25 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Plan S2 addendum: resolve Task 2 screenshot viewport breakpoints
+
+Side task, no batch tag, branch `docs/s2-readme-diagrams`: amends
+`docs/superpowers/plans/2026-12-05-s2-docs-and-root-hygiene.md` (Task 2 and
+Task 4 Screenshot rules, Task 2 capture steps, and an Addendum section) after
+Task 2's initial `830 px` capture revealed that `lg:grid-cols-12`
+(`templates/results.html:133`, `static/css/tailwind.css:1982`,
+`static/css/results.css:40`) requires `1024 px` for Artist Spotlight to render
+beside the Top Albums table, and `static/css/unmatched.css:36` requires
+`1280 px` for two reason panels side by side. Extends Listening's breakpoint
+pattern to Results (`1024 px`, `640 <= W <= 1024`) and Unmatched (`1280 px`,
+`640 <= W <= 1280`) while keeping `device_scale_factor=2`, uncompressed PNG,
+`IHDR width >= 1280`, and README `width="400"` unchanged.
+
+Deviations: none.
+
+Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run
+--all-files` and `doc_state_sync.py --check` pass.
+
 ### 2026-12-05 - Move the contributor and deploy guides out of the repository root
 
 Side task, no batch tag, branch `docs/s2-readme-diagrams` (plan
@@ -300,25 +319,3 @@ Deviations: none.
 Validation: docs only. `doc_state_sync.py --check` and pre-commit pass; the
 suite was not re-run for a plan (**3136 passed** at session start on
 `2a19317b`).
-
-### 2026-12-05 - Drop per-loop limiters whose event loop has closed
-
-Side task, no batch tag, branch `fix/s1-lastfm-call-path` (Codex P2 on
-PR #307, landed as `c3c4623f`): aiolimiter 1.2.1 stores the running loop on
-each limiter, so the four weak-keyed per-loop limiter tables in
-`scrobblescope/utils.py` never released a closed loop. Measured before the
-fix: 50 short-lived loops that each acquired the Last.fm limiter left 50
-entries. Before S1 this leaked one limiter per job loop; S1's throttled
-prechecks run on a fresh loop each, so every uncached username check added
-one. The tables are now plain dicts and `_get_loop_limiter` drops entries
-whose loop is closed before each lookup, under the existing lock; the
-cross-thread throttles are unchanged. `tests/services/test_lastfm_service.py`
-pins that closed loops are dropped while open loops, running or not, keep
-their limiter. The `get_lastfm_limiter` docstring no longer claims the
-weak keys released anything.
-
-Deviations: a change to `scrobblescope/utils.py` code beyond S1's docstring
-edit, taken because S1 made the leak grow with every validation.
-
-Validation: `pytest -q` -- **3136 passed** (3135 plus one case; the landing
-gate-runner runs the scoped gates).

@@ -1,6 +1,28 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0039
 
+### 2026-12-05 - Drop per-loop limiters whose event loop has closed
+
+Side task, no batch tag, branch `fix/s1-lastfm-call-path` (Codex P2 on
+PR #307, landed as `c3c4623f`): aiolimiter 1.2.1 stores the running loop on
+each limiter, so the four weak-keyed per-loop limiter tables in
+`scrobblescope/utils.py` never released a closed loop. Measured before the
+fix: 50 short-lived loops that each acquired the Last.fm limiter left 50
+entries. Before S1 this leaked one limiter per job loop; S1's throttled
+prechecks run on a fresh loop each, so every uncached username check added
+one. The tables are now plain dicts and `_get_loop_limiter` drops entries
+whose loop is closed before each lookup, under the existing lock; the
+cross-thread throttles are unchanged. `tests/services/test_lastfm_service.py`
+pins that closed loops are dropped while open loops, running or not, keep
+their limiter. The `get_lastfm_limiter` docstring no longer claims the
+weak keys released anything.
+
+Deviations: a change to `scrobblescope/utils.py` code beyond S1's docstring
+edit, taken because S1 made the leak grow with every validation.
+
+Validation: `pytest -q` -- **3136 passed** (3135 plus one case; the landing
+gate-runner runs the scoped gates).
+
 ### 2026-12-05 - Send every Last.fm call through one throttled path
 
 Side task, no batch tag, branch `fix/s1-lastfm-call-path` (plan
