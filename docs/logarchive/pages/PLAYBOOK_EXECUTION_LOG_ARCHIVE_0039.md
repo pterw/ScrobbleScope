@@ -1,6 +1,31 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0039
 
+### 2026-12-05 - Restore the control-plane narrative and cost breakdown in `docs/DEVELOPMENT.md`
+
+Side task, no batch tag, branch `docs/s2-readme-diagrams` (plan
+`docs/superpowers/plans/2026-12-05-s2-docs-and-root-hygiene.md`, Task 3):
+adds "How agents and tools keep this repository on track" to
+`docs/DEVELOPMENT.md` after the tool walkthroughs, preserving contributor
+setup, run, test, and tool sections while linking
+`docs/architecture/documentation-tooling.md` for the DOC catalogue without
+restating a DOC table. Captures the pre-rewrite rationale from `3ca1f53b`,
+the owner's 2026-12-05 account (attributed), measured control-plane vs.
+application line counts (10,666 lines across docsync and the worktree guard
+plus 14,044 lines in the frontend gate against 9,450 application lines, plus
+21,618 lines of tooling tests), subsystem notes, four archive findings
+(`F-WORKTREE-1`, `F-WORKTREE-5`, `F-DOCSYNC-11`, `F-DOCSYNC-15`),
+`font-kit-studio` reuse, and the deferred extraction plans as unscheduled
+future work.
+
+Deviations: on Windows, `facts.py` bare `bash` hit `System32\bash.exe`;
+verified all 14 `N lines (<command>)` entries, 7 commit SHAs, and 17 PR
+numbers via `shutil.which("bash")` targeting Git Bash (`measured=14, bad=0`).
+
+Validation: docs only. `pytest -q` -- **3136 passed**; `linkcheck.py`,
+`facts.py`, `doc_state_sync.py --check`, and `pre-commit run --all-files`
+pass.
+
 ### 2026-12-05 - Update architecture runtime and sequence diagrams
 
 Side task, no batch tag (Plan S2 Task 5): updates `docs/architecture/runtime-system.md`,

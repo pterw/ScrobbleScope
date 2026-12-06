@@ -45,8 +45,8 @@ background jobs and holds job state in memory, with no queue broker. Below are
 the pipelines, what happens when a provider fails, the cache, the cost ceiling
 and the stack.
 
-The details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
-[docs/DEPLOY.md](docs/DEPLOY.md) and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+The details are in the [architecture overview](docs/ARCHITECTURE.md), the
+[deployment guide](docs/DEPLOY.md) and the [developer guide](docs/DEVELOPER_GUIDE.md).
 
 <h2 align="center">Screenshots</h2>
 
@@ -261,7 +261,7 @@ engineering in these ways:
   one per running job. Each precheck lookup also runs on its own event loop.
   That is why corrections run after the results, not before.
 
-Merging to `main` deploys to Fly.io. See [DEPLOY.md](docs/DEPLOY.md) for the
+Merging to `main` deploys to Fly.io. The [deployment guide](docs/DEPLOY.md) has the
 commands, the MusicBrainz contact, the idle exit and the Deezer egress
 incident.
 
@@ -292,8 +292,8 @@ pre-commit, including a documentation integrity check that refuses documents
 that contradict each other or the code. The browser gate serves the real app and
 measures the real interface at phone, laptop and 4K sizes. The README carries
 no test or coverage number on purpose: a number typed into a document is wrong
-the next time anyone commits. [DEVELOPMENT.md](docs/DEVELOPMENT.md) shows each tool
-running.
+the next time anyone commits. [How I build ScrobbleScope with coding
+agents](docs/DEVELOPMENT.md) explains why these tools exist.
 
 ## Getting started
 
@@ -387,18 +387,20 @@ python scripts/doc_state_sync.py --check
 ```
 
 `pytest -q` includes browser tests under `tests/frontend/`, so a local run needs
-the Playwright Chromium build. docs/DEVELOPMENT.md covers browser setup, the
-frontend gate and the other tools.
+the Playwright Chromium build. The [developer guide](docs/DEVELOPER_GUIDE.md)
+covers browser setup, the frontend gate and the other tools.
 
 ## Where to go next
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): modules, request flow and the
+- [Architecture overview](docs/ARCHITECTURE.md): modules, request flow and the
   sequence diagrams.
-- [DEPLOY.md](docs/DEPLOY.md): Fly.io deployment, the idle exit and the Deezer
+- [Deployment guide](docs/DEPLOY.md): Fly.io deployment, the idle exit and the Deezer
   egress incident.
-- [DEVELOPMENT.md](docs/DEVELOPMENT.md): how the project is built and which tools
-  guard it.
-- [CONTRIBUTING.md](.github/CONTRIBUTING.md) and the
+- [Developer guide](docs/DEVELOPER_GUIDE.md): set up, run, test and check a
+  change.
+- [How I build ScrobbleScope with coding agents](docs/DEVELOPMENT.md): why the
+  project keeps its memory in the repository, and the tooling that guards it.
+- [Contributing guide](.github/CONTRIBUTING.md) and
   [Code of Conduct](.github/CODE_OF_CONDUCT.md): sending a change.
 - [GitHub issues](https://github.com/pterw/ScrobbleScope/issues): bug reports
   and suggestions.

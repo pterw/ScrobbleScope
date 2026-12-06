@@ -93,10 +93,11 @@ See FINDINGS F-DOCSYNC-3.
   its WP-0 close-out, described below. Nothing in Batch 23 runs until the
   owner lifts the hold. Side-task PRs branch from `main` and run the guard
   against its default base; the owner names the branch Batch 23 resumes on.
-  Before Batch 23 is un-held, `BATCH23_DEFINITION.md:273` must cite
-  `docs/DEVELOPMENT.md`, `docs/DEPLOY.md`, `.github/CONTRIBUTING.md` and
-  `.github/CODE_OF_CONDUCT.md`, or DOC001 fails: it scans the active
-  definition (`scripts/docsync/integrity.py:1046-1076`).
+  Before Batch 23 is un-held, the "Root cleanup" item of
+  `BATCH23_DEFINITION.md` must cite `docs/DEVELOPMENT.md`, `docs/DEPLOY.md`,
+  `.github/CONTRIBUTING.md` and `.github/CODE_OF_CONDUCT.md`, or DOC001
+  fails: it scans the active definition (`collect_integrity_issues` in
+  `scripts/docsync/integrity.py`).
 - **Next action:** the work order is
   `docs/superpowers/specs/2026-12-04-backlog-assessment-design.md`: the
   sub-projects in its section 4, started as the parallel lanes in its
@@ -214,6 +215,26 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-05 - Plan S2 owner review: DEVELOPMENT.md essay and a developer guide
+
+Side task, no batch tag, branch `docs/s2-readme-diagrams` (PR #308): applies
+the owner's review of the S2 docs. `docs/DEVELOPMENT.md` is rewritten whole
+as the owner's first-person account of why the control plane exists (agent
+amnesia, drift, cross-agent memory, the log and its rotation, the worktree
+guard, the browser gate, review suggestions judged against history, cost and
+extraction), restoring the reasoning PR #291 removed. The commands move to the
+new `docs/DEVELOPER_GUIDE.md`, written to ASD-STE100 without captured output.
+README, `.github/CONTRIBUTING.md` and `docs/AGENT_DOC_MAP.md` link to both
+pages by name. Line-number citations in PLAYBOOK Section 3 and
+`.claude/SESSION_CONTEXT.md` become names (the "Root cleanup" item of
+`BATCH23_DEFINITION.md`, `collect_integrity_issues`).
+
+Deviations: none from the owner's ruling. The line counts in the essay are
+measured at `c6b32444`; S2 changes none of the counted files.
+
+Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run
+--all-files` and `doc_state_sync.py --check` pass.
+
 ### 2026-12-05 - Plan S2: record execution of Tasks 1 through 6
 
 Side task, no batch tag, branch `docs/s2-readme-diagrams`: fills the
@@ -267,28 +288,3 @@ Deviations: none.
 
 Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run
 --all-files` and `doc_state_sync.py --check` pass.
-
-### 2026-12-05 - Restore the control-plane narrative and cost breakdown in `docs/DEVELOPMENT.md`
-
-Side task, no batch tag, branch `docs/s2-readme-diagrams` (plan
-`docs/superpowers/plans/2026-12-05-s2-docs-and-root-hygiene.md`, Task 3):
-adds "How agents and tools keep this repository on track" to
-`docs/DEVELOPMENT.md` after the tool walkthroughs, preserving contributor
-setup, run, test, and tool sections while linking
-`docs/architecture/documentation-tooling.md` for the DOC catalogue without
-restating a DOC table. Captures the pre-rewrite rationale from `3ca1f53b`,
-the owner's 2026-12-05 account (attributed), measured control-plane vs.
-application line counts (10,666 lines across docsync and the worktree guard
-plus 14,044 lines in the frontend gate against 9,450 application lines, plus
-21,618 lines of tooling tests), subsystem notes, four archive findings
-(`F-WORKTREE-1`, `F-WORKTREE-5`, `F-DOCSYNC-11`, `F-DOCSYNC-15`),
-`font-kit-studio` reuse, and the deferred extraction plans as unscheduled
-future work.
-
-Deviations: on Windows, `facts.py` bare `bash` hit `System32\bash.exe`;
-verified all 14 `N lines (<command>)` entries, 7 commit SHAs, and 17 PR
-numbers via `shutil.which("bash")` targeting Git Bash (`measured=14, bad=0`).
-
-Validation: docs only. `pytest -q` -- **3136 passed**; `linkcheck.py`,
-`facts.py`, `doc_state_sync.py --check`, and `pre-commit run --all-files`
-pass.
