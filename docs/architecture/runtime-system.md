@@ -25,10 +25,12 @@ flowchart LR
     subgraph Runtime[Flask runtime]
         App[app.py<br/>application factory]
         Routes[routes/<br/>Blueprint and handlers]
+        Precheck[routes/precheck.py<br/>Last.fm user check,<br/>verdicts incl. REFUSED]
+        Admission[routes/admission.py<br/>slot, job create,<br/>thread start]
         Worker[worker.py<br/>job slots, thread event loops]
         JobModule[jobs.py<br/>job lifecycle + storage seam]
         Album[orchestrator/<br/>album pipeline]
-        Heatmap[heatmap.py<br/>daily aggregation]
+        Heatmap[heatmap.py<br/>daily aggregation,<br/>weekly top-10 artists series]
         LastFMClient[lastfm.py]
         SpotifyClient[spotify.py]
         DeezerClient[deezer.py<br/>fallback provider]
@@ -38,10 +40,10 @@ flowchart LR
         IdleExit[idle_exit.py<br/>idle watchdog, exit code 0]
         MusicBrainzClient[musicbrainz.py]
         Cache[cache.py<br/>AlbumCache]
-        Utils[utils.py]
+        Utils[utils.py<br/>HTTP sessions, REQUEST_CACHE,<br/>provider limiters]
         ApiLogging[api_logging.py<br/>trace hook + call summary]
         Domain[domain.py]
-        Plays[plays.py<br/>normalized plays, album and daily aggregates]
+        Plays[plays.py<br/>normalized plays, album,<br/>daily, and weekly artist aggregates]
         Errors[errors.py]
         Spotlight[spotlight.py<br/>artist sampling]
         Stats[listening_stats.py<br/>statistics, populations stated]
@@ -62,10 +64,20 @@ flowchart LR
     Routes --> Unmatched
     Routes --> AlbumRequest
     Routes --> Stats
+    Routes --> Precheck
+    Routes --> Admission
+    Precheck --> Routes
+    Precheck --> Errors
+    Precheck --> Utils
+    Admission --> Routes
+    Admission --> JobModule
+    Admission --> Worker
+    Admission --> Utils
     Album --> Worker
     Album --> LastFMClient
     Album --> SpotifyClient
     Album --> DeezerClient
+    Album --> Enrichment
     Album --> ReleaseChecks
     Album --> Cache
     Album --> Domain
@@ -115,6 +127,7 @@ flowchart LR
     MusicBrainzClient --> Utils
     MusicBrainzClient --> Domain
     MusicBrainzClient --> Errors
+    Enrichment --> Domain
     Spotlight --> Utils
     Cache --> Utils
     Cache --> Enrichment
@@ -124,10 +137,16 @@ flowchart LR
     Worker -.->|runs injected callable| Heatmap
     Routes -.->|JSON or HTML response| Browser
     Routes -.->|canonical pages| Pages["/ , /results, /heatmap,<br/>/unmatched, /loading"]
-    Routes -.->|JSON APIs| APIs["/progress, /api/unmatched,<br/>/api/artist_spotlight, /api/release_checks,<br/>/validate_user"]
+    Routes -.->|JSON APIs| APIs["/progress, /api/unmatched,<br/>/api/artist_spotlight, /api/release_checks,<br/>/validate_user, /heatmap_data,<br/>/csrf-token"]
+    Routes -.->|form POSTs| FormPOSTs["/results_loading, /heatmap_loading,<br/>/results_complete, /reset_progress,<br/>/unmatched_view"]
 
     JobModule --> JobStore[(MemoryJobStore<br/>the one adapter today,<br/>2-hour expiry)]
     Utils --> RequestCache[(REQUEST_CACHE)]
+    Utils --> Limiters[(Provider limiters<br/>process-wide throttle +<br/>per-loop AsyncLimiter)]
+    LastFMClient -.->|get_lastfm_limiter| Limiters
+    SpotifyClient -.->|get_spotify_limiter| Limiters
+    DeezerClient -.->|get_deezer_limiter| Limiters
+    MusicBrainzClient -.->|get_musicbrainz_limiter| Limiters
     LastFMClient -->|HTTPS| LastFMAPI[(Last.fm API)]
     SpotifyClient -->|HTTPS| SpotifyAPI[(Spotify API)]
     DeezerClient -->|HTTPS| DeezerAPI[(Deezer API)]
@@ -147,9 +166,9 @@ flowchart LR
     classDef external fill:#f9e5dd,stroke:#a64b39,color:#1a1820
     classDef deploy fill:#e4eef7,stroke:#46739b,color:#1a1820
     class Templates,JS,CSS,Theme,BrowserState browser
-    class App,Routes,Worker,JobModule,Album,Heatmap,Spotlight,Unmatched,LastFMClient,SpotifyClient,DeezerClient,Enrichment,ReleaseChecks,ReleaseStatus,IdleExit,MusicBrainzClient,Cache,Utils,ApiLogging,Domain,Plays,Errors,AlbumRequest,Stats runtime
-    class Pages,APIs runtime
-    class JobStore,RequestCache state
+    class App,Routes,Precheck,Admission,Worker,JobModule,Album,Heatmap,Spotlight,Unmatched,LastFMClient,SpotifyClient,DeezerClient,Enrichment,ReleaseChecks,ReleaseStatus,IdleExit,MusicBrainzClient,Cache,Utils,ApiLogging,Domain,Plays,Errors,AlbumRequest,Stats runtime
+    class Pages,APIs,FormPOSTs runtime
+    class JobStore,RequestCache,Limiters state
     class LastFMAPI,SpotifyAPI,DeezerAPI,MusicBrainzAPI,Postgres external
     class Gunicorn,Release deploy
 ```
@@ -169,15 +188,21 @@ attaches to both log handlers before anything else logs. `heatmap.py` imports
 module level, and those edges would cross and hide the flow. They are
 `worker.py`, `jobs.py`, `cache.py`, `utils.py`, `lastfm.py`,
 `spotify.py`, `deezer.py`, `musicbrainz.py`, `release_checks.py`, `routes/`
-(one file: `__init__.py`, for `MAX_ACTIVE_JOBS`), and `orchestrator/` (three
-of its files: `__init__.py`, `_search.py`, `_details.py`). A twelfth node,
+(one file: `__init__.py`, for `MAX_ACTIVE_JOBS`), and `orchestrator/` (four
+of its files: `__init__.py`, `_cache.py`, `_search.py`, `_details.py`). A twelfth node,
 `app.py`, imports it only inside functions. Named by module rather than
 by line, because a line number moves with every edit above it; re-check the
 list with a module-level `ast` walk for `scrobblescope.config` imports.
 `routes/` and `orchestrator/` are each a package as of Batch 22 WP-0 (split
 by concern and by phase respectively); this view stays at the package level
-rather than drawing every submodule. The complete import graph, submodules
-included, lives in SESSION_CONTEXT Section 4.
+rather than drawing every submodule, except `routes/precheck.py` and
+`routes/admission.py`, which are shared across flows and drawn as separate
+nodes (`routes/precheck.py` also holds the package's `errors.py` import).
+Each provider client (`lastfm.py`, `spotify.py`, `deezer.py`, `musicbrainz.py`)
+calls its `utils.py` helper (`get_lastfm_limiter`, `get_spotify_limiter`,
+`get_deezer_limiter`, `get_musicbrainz_limiter`), combining a process-wide
+`_GlobalThrottle` across threads with a per-loop `AsyncLimiter`.
+The complete import graph, submodules included, lives in SESSION_CONTEXT Section 4.
 
 `jobs.py` is the one owner of a job's life. Its interface is the lifecycle:
 `create`, `delete` (a job whose thread never started), `start`, `advance` and `report_phase` (a counted step inside a phase
@@ -253,7 +278,7 @@ silent:
   and the next request starts the machine. Fly's own autostop is off because
   it cannot see background work. In-memory jobs and results end with the
   process, so their lifetime is the idle window, not the 2-hour expiry. See
-  `DEPLOY.md` "Idle exit".
+  `docs/DEPLOY.md` "Idle exit".
 - **The Spotify cost boundary.** `_MAX_ALBUM_CAP = 500` caps every sort mode
   before any Spotify call, and `partition_albums_by_threshold` splits the
   aggregated albums before enrichment, so albums that miss a play or track

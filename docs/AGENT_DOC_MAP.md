@@ -90,19 +90,20 @@ Section 3 is the authority when you are not sure.
 
 ## 4. Documents for humans
 
-Some documents at the repository root are for people, not for agents. They
+Some documents are for people, not for agents. They
 give you no authority. Do not quote them as a rule.
 
 | Document | Audience |
 |----------|----------|
 | `README.md` | The user and the developer. Product and setup. |
-| `DEVELOPMENT.md` | The contributor who sets up, runs, tests and checks the project. |
-| `DEPLOY.md` | The person who deploys the application. |
-| `CONTRIBUTING.md` | The outside contributor. |
-| `CODE_OF_CONDUCT.md` | The community. |
+| `docs/DEVELOPER_GUIDE.md` | The contributor who sets up, runs, tests and checks the project. |
+| `docs/DEVELOPMENT.md` | The reader who wants to know why the control plane exists and how it grew. |
+| `docs/DEPLOY.md` | The person who deploys the application. |
+| `.github/CONTRIBUTING.md` | The outside contributor. |
+| `.github/CODE_OF_CONDUCT.md` | The community. |
 
-`DEVELOPMENT.md` states this limit in its own opening. It shows how to set
-up, run, test and check the project. It grants no agent authority.
+`docs/DEVELOPMENT.md` and `docs/DEVELOPER_GUIDE.md` both point to `AGENTS.md`
+for the rules in their opening paragraphs. Neither grants agent authority.
 
 `README.md` is the one exception to the "do not edit" instinct. `AGENTS.md`
 requires you to update it when your change affects setup or visible

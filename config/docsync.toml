@@ -253,11 +253,11 @@ file = "docs/design/README.md"
 pattern = '(?:under |breakpoint at )(\d+)px'
 expect = "860"
 
-# DESIGN.md states the same three design facts as docs/design/README.md -- the
+# docs/impeccable/DESIGN.md states the same three design facts as docs/design/README.md -- the
 # breakpoint, the touch minimum and the kit id -- and was undeclared until
 # 2026-09-19, so all three sat outside the guard that exists for them.
 [[value.sites]]
-file = "DESIGN.md"
+file = "docs/impeccable/DESIGN.md"
 pattern = 'below `(\d+)px`'
 expect = "860"
 
@@ -410,7 +410,7 @@ file = "docs/design/README.md"
 pattern = 'Touch targets never below 44px'
 
 [[value.sites]]
-file = "DESIGN.md"
+file = "docs/impeccable/DESIGN.md"
 pattern = '44px minimum touch target'
 
 [[value.sites]]
@@ -437,7 +437,7 @@ pattern = 'kit `(\w+)`'
 expect = "rwy8ghw"
 
 [[value.sites]]
-file = "DESIGN.md"
+file = "docs/impeccable/DESIGN.md"
 pattern = 'Adobe Fonts kit `(\w+)`'
 expect = "rwy8ghw"
 

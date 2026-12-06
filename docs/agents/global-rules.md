@@ -74,7 +74,7 @@ here:
 |------|-------|-------------------|
 | Open defect status | `docs/agents/FINDINGS.md` | `docs/history/findings/FINDINGS_ARCHIVE.md` keeps the same record under the same F-ID after resolution. The GitHub issue mirror is closed: every `finding` issue is closed with a link to its F-ID record. |
 | System and runtime architecture | `docs/ARCHITECTURE.md` and its `docs/architecture/*.md` diagrams | -- |
-| The visual design system | `docs/design/README.md`, with `docs/design/RECONCILIATION.md` as the override ledger | `DESIGN.md` at the repository root states the same design facts and must be kept declared, not duplicated silently. |
+| The visual design system | `docs/design/README.md`, with `docs/design/RECONCILIATION.md` as the override ledger | `docs/impeccable/DESIGN.md` states the same design facts and must be kept declared, not duplicated silently. |
 | Agent rules and session procedure | `AGENTS.md` | -- |
 
 **How this is checked.** `scripts/doc_state_sync.py` re-checks every fact that

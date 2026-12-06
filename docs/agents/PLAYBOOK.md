@@ -23,6 +23,7 @@ Rules for agent behaviour live in `AGENTS.md`; current-state snapshot in
 ## 2. Batch order (strict sequence)
 
 Completed batch definitions are archived individually under `docs/history/`.
+A held batch may be passed by side tasks; S5b opens as Batch 24 later.
 
 ### Batch index (completed batches archived; the active batch, if any, is listed last)
 
@@ -69,41 +70,11 @@ See FINDINGS F-DOCSYNC-3.
 
 ## 3. Active batch + next action
 
-- **README and DEVELOPMENT rewrite side task (owner, 2026-10-31):** branch
-  `docs/readme-development-rewrite`, cut from the docsync PR head
-  `bde173bf`. The plan is
-  `docs/superpowers/plans/2026-10-31-readme-development-rewrite.md`: a facts
-  file, refreshed screenshots and a dated cache measurement first, then the
-  two rewrites as parallel code phases landed one after the other. The README
-  rewrite has landed with four new screenshots, and the DEVELOPMENT rewrite
-  has landed too; the pull request follows.
-
-- **CI parallel-jobs side task (owner, 2026-10-31):** PR #285, branch
-  `ci/parallel-jobs`, cut from `main` at `7f85bade`. It splits the single CI
-  job into `changes`, `checks` and `browser` jobs plus a `quality-gate`
-  aggregator that keeps the required check's name, and skips the browser job
-  when a pull request changes only documentation. The plan
-  `docs/superpowers/plans/2026-10-31-ci-parallel-jobs.md` is executed and its
-  Execution record holds the CI evidence (four jobs green, 5 min 32 s). The
-  post-merge check (b2) is done: on docs-only PR #287, `browser` was skipped
-  and `quality-gate` succeeded (run 41227913325, 1 min 51 s). The findings
-  triage follows this PR.
-
-- **Archive pagination side task:** Complete and merged as PR #284, merge
-  commit `7f85bade`. The four archives past the page target are indexes with
-  numbered pages. F-B23-35 (page manifests are never checked) is ranked in
-  the findings triage.
-
-- **Deezer busy-service side task (owner, 2026-10-31):** branch
-  `fix/deezer-service-busy`. A DeepSeek patch, approved by a typed review;
-  it closes F-B23-37 (a Deezer HTTP 200 body of error code 700 is retried
-  and raised as `deezer_unavailable`, not read as "no match"). The findings
-  triage comes next.
-
-- **UI audit Minors side task:** Complete and merged as PR #283, merge commit
-  `fe2de3f7`. The spec is
-  `docs/superpowers/specs/2026-10-31-ui-audit-minors-design.md` and the
-  execution record is in `docs/superpowers/plans/2026-10-31-ui-audit-minors.md`.
+- **S0:** Complete and merged as PR #303 (closed the GitHub `finding` mirror, added issue forms and Dependabot).
+- **S4a:** Complete and merged as PR #304 (PR-only `concurrency` cancellation and `!cancelled()` on `checks` steps).
+- **S1:** Complete and merged as PR #307 (one Last.fm call path, `Verdict.REFUSED` / `lastfm_refused`, rate-limit status for 29/429).
+- **S6:** Complete and merged as stacked PRs #296-#302 and #305 (S6a audit and S6b eight test-module groups).
+- **S2:** On branch `docs/s2-readme-diagrams` (root moves, 2x README screenshots, `README.md` rewrite with security notes, `docs/DEVELOPMENT.md` control-plane narrative, architecture diagrams; PR follows).
 
 - **Spotify artist ID side task:** Complete and merged as PR #282, merge
   commit `708fb48b`; it closed F-B23-33 (a malformed artist ID no longer
@@ -122,6 +93,12 @@ See FINDINGS F-DOCSYNC-3.
   its WP-0 close-out, described below. Nothing in Batch 23 runs until the
   owner lifts the hold. Side-task PRs branch from `main` and run the guard
   against its default base; the owner names the branch Batch 23 resumes on.
+  Before Batch 23 is un-held, the "Root cleanup" item of
+  `BATCH23_DEFINITION.md` must cite `docs/DEVELOPMENT.md`, `docs/DEPLOY.md`,
+  `.github/CONTRIBUTING.md`, `.github/CODE_OF_CONDUCT.md`,
+  `docs/impeccable/DESIGN.md` and `docs/impeccable/PRODUCT.md`, or DOC001
+  fails: it scans the active definition (`collect_integrity_issues` in
+  `scripts/docsync/integrity.py`).
 - **Next action:** the work order is
   `docs/superpowers/specs/2026-12-04-backlog-assessment-design.md`: the
   sub-projects in its section 4, started as the parallel lanes in its
@@ -239,82 +216,70 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
-### 2026-12-05 - Drop per-loop limiters whose event loop has closed
+### 2026-12-05 - Plan S2 owner review: the owner's rewrite of DEVELOPMENT.md
 
-Side task, no batch tag, branch `fix/s1-lastfm-call-path` (Codex P2 on
-PR #307, landed as `c3c4623f`): aiolimiter 1.2.1 stores the running loop on
-each limiter, so the four weak-keyed per-loop limiter tables in
-`scrobblescope/utils.py` never released a closed loop. Measured before the
-fix: 50 short-lived loops that each acquired the Last.fm limiter left 50
-entries. Before S1 this leaked one limiter per job loop; S1's throttled
-prechecks run on a fresh loop each, so every uncached username check added
-one. The tables are now plain dicts and `_get_loop_limiter` drops entries
-whose loop is closed before each lookup, under the existing lock; the
-cross-thread throttles are unchanged. `tests/services/test_lastfm_service.py`
-pins that closed loops are dropped while open loops, running or not, keep
-their limiter. The `get_lastfm_limiter` docstring no longer claims the
-weak keys released anything.
+Side task, no batch tag, branch `docs/s2-readme-diagrams` (PR #308): commits
+the owner's own rewrite of `docs/DEVELOPMENT.md`, unchanged, in the owner's
+voice. `docs/AGENT_DOC_MAP.md` describes the page by its reader.
 
-Deviations: a change to `scrobblescope/utils.py` code beyond S1's docstring
-edit, taken because S1 made the leak grow with every validation.
+Deviations: none.
 
-Validation: `pytest -q` -- **3136 passed** (3135 plus one case; the landing
-gate-runner runs the scoped gates).
+Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run
+--all-files` and `doc_state_sync.py --check` pass.
 
-### 2026-12-05 - Send every Last.fm call through one throttled path
+### 2026-12-05 - Plan S2 owner review: move impeccable's files into docs/impeccable
 
-Side task, no batch tag, branch `fix/s1-lastfm-call-path` (plan
-`docs/superpowers/plans/2026-12-04-s1-lastfm-call-path.md`, Task 2, landed as
-`a28dd8d5`; closes #294): `scrobblescope/lastfm.py` builds every request in
-`_lastfm_request` and sends every uncached one through `_call_lastfm` under
-`get_lastfm_limiter()`, so the prechecks are throttled with the jobs; a
-cache hit takes no limiter and is never stored again. The body's error
-number decides the outcome before the HTTP status: 33, 10 and 26 are a
-refusal (`lastfm_refused`, not retried), 29 and HTTP 429 are rate
-limiting (a page-1 exhaustion ends the job as `lastfm_rate_limited`; the
-prechecks never wait on `Retry-After`), and an unexpected number logs at
-ERROR with the status and the number, never the key or the username. The
-`get_lastfm_limiter` docstring says the 10/s default is a measured
-instantaneous cap and that nothing enforces the ToS five-minute average.
-`tests/services/test_lastfm_service.py` and `tests/test_lastfm_job_results.py`
-pin the outcome tables. Plan Task 2 boxes ticked.
+Side task, no batch tag, branch `docs/s2-readme-diagrams` (PR #308): moves
+`DESIGN.md` and `PRODUCT.md`, the impeccable skill's context files, from the
+repository root to the new `docs/impeccable/`, because the skill is not in
+daily use (owner ruling). They do not go in `docs/design/`, because
+`tests/test_design_snapshot.py` pins that folder as an unedited import of the
+design project. The three declared-value sites in `config/docsync.toml`,
+`docs/agents/global-rules.md` and `docs/agents/domain.md` follow the move.
+`docs/agents/AGENT_NOTES.md` says where the files now live, so a later
+impeccable run is pointed there. The Batch 23 un-hold note in PLAYBOOK
+Section 3 and `.claude/SESSION_CONTEXT.md` adds both paths, because the
+definition's "Root cleanup" item still lists them at the root. The other
+tracked root files stay: `.codacy.yml` must sit at the root (Codacy reads
+only `.codacy.yml` or `.codacy.yaml` there, from the default branch), and
+the rest are read from the root by their tools.
 
-Deviations: none beyond those the task review accepted (two tests merged
-into the answer matrix, one renamed).
+Deviations: none.
 
-Validation: `pytest -q` -- **3221 passed** (3185 plus 36 cases; the landing
-gate-runner runs the scoped gates).
+Validation: docs and config only. `pytest -q` -- **3136 passed**;
+`pre-commit run --all-files` and `doc_state_sync.py --check` pass.
 
-### 2026-12-05 - Map every precheck verdict in every route
+### 2026-12-05 - Plan S2 owner review: DEVELOPMENT.md essay and a developer guide
 
-Side task, no batch tag, branch `fix/s1-lastfm-call-path` (plan
-`docs/superpowers/plans/2026-12-04-s1-lastfm-call-path.md`, Task 3, landed as
-`df9daf2f`; plan boxes and the pin moved in `e45c56a3`, whose message
-promised this entry): `/validate_user` (`routes/api.py`), the album form
-(`routes/album_flow.py`) and the heatmap start (`routes/heatmap_flow.py`)
-now name `PUBLIC`, `MISSING`, `PRIVATE` and `REFUSED` and answer any other
-verdict with the retryable 503, so a verdict a route does not know can no
-longer reach "valid", "private" or an admitted job. `REFUSED` answers a 503
-with the `lastfm_refused` message, not retryable, and starts nothing.
-README, DEPLOY and `.env.example` say the key owner needs Last.fm Pro while
-visitors use free accounts. `tests/test_precheck_routes.py` gains the two
-refused rows on each route and a stand-in-verdict test; its existing rows
-are unchanged.
+Side task, no batch tag, branch `docs/s2-readme-diagrams` (PR #308): applies
+the owner's review of the S2 docs. `docs/DEVELOPMENT.md` is rewritten whole
+as the owner's first-person account of why the control plane exists (agent
+amnesia, drift, cross-agent memory, the log and its rotation, the worktree
+guard, the browser gate, review suggestions judged against history, cost and
+extraction), restoring the reasoning PR #291 removed. The commands move to the
+new `docs/DEVELOPER_GUIDE.md`, written to ASD-STE100 without captured output.
+README, `.github/CONTRIBUTING.md` and `docs/AGENT_DOC_MAP.md` link to both
+pages by name. Line-number citations in PLAYBOOK Section 3 and
+`.claude/SESSION_CONTEXT.md` become names (the "Root cleanup" item of
+`BATCH23_DEFINITION.md`, `collect_integrity_issues`).
 
-Deviations: the entry lands one commit after the bookkeeping it describes.
+Deviations: none from the owner's ruling. The line counts in the essay are
+measured at `c6b32444`; S2 changes none of the counted files.
 
-Validation: `pytest -q` -- **3185 passed** (3176 plus nine route cases; the
-landing gate-runner runs the scoped gates).
+Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run
+--all-files` and `doc_state_sync.py --check` pass.
 
-### 2026-12-05 - Pin the unavailable verdict and fix the precheck docstring
+### 2026-12-05 - Plan S2: record execution of Tasks 1 through 6
 
-Side task, no batch tag, branch `fix/s1-lastfm-call-path` (plan
-`docs/superpowers/plans/2026-12-04-s1-lastfm-call-path.md`, Task 1 review
-fix round 1): the `check_lastfm_user` docstring now says a refused
-`ProviderError` gives `REFUSED` and every other lookup failure gives
-`UNAVAILABLE`. `tests/test_precheck.py` gains one row sending
-`ProviderError("lastfm", "unavailable")` through the pre-check (green at
-BASE, red when "unavailable" is read as refused) and drops a tautological
-enum assert. The review's Minor about pinning the `log_failure` call is
-not fixed, by controller ruling (it would be a mock-call-only test).
-Validation: `pytest -q` -- **3176 passed** (the `[test_count]` pin).
+Side task, no batch tag, branch `docs/s2-readme-diagrams`: fills the
+`## Execution record` table in
+`docs/superpowers/plans/2026-12-05-s2-docs-and-root-hygiene.md` with the
+commit SHAs, dates, and gate results for T1 (`2f8129ed`), T2 (`8519860d`,
+with viewport addendum `67757269`), T5 (`f27ec8fc`), T3 (`3d206a43`), T4
+(`1dbdfdd0`), and T6 (`437a8adc`). Leaves the `Pull request` row blank and
+holds push, PR creation, and branch cleanup for owner review.
+
+Deviations: none.
+
+Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run
+--all-files` and `doc_state_sync.py --check` pass.

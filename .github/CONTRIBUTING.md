@@ -45,9 +45,11 @@ Please note that as the project evolves, these guidelines for pull requests migh
 
 ## Setting Up Your Development Environment
 
-Follow [Getting Started in the README](README.md#getting-started) for the
+Follow [Getting Started in the README](../README.md#getting-started) for the
 virtual environment, development dependencies, API credentials, and local
 startup. Keep setup instructions there so the two guides do not drift apart.
+The [developer guide](../docs/DEVELOPER_GUIDE.md) covers the tests, the checks
+to run before you commit, the stylesheet build and the browser gates.
 
 ## Code Style (Python)
 
