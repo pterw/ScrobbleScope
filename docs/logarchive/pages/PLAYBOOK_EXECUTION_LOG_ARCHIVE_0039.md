@@ -1,6 +1,21 @@
 <!-- DOCSYNC:ARCHIVE-PAGE v1 -->
 # PLAYBOOK_EXECUTION_LOG_ARCHIVE -- page 0039
 
+### 2026-12-05 - Plan S2: record execution of Tasks 1 through 6
+
+Side task, no batch tag, branch `docs/s2-readme-diagrams`: fills the
+`## Execution record` table in
+`docs/superpowers/plans/2026-12-05-s2-docs-and-root-hygiene.md` with the
+commit SHAs, dates, and gate results for T1 (`2f8129ed`), T2 (`8519860d`,
+with viewport addendum `67757269`), T5 (`f27ec8fc`), T3 (`3d206a43`), T4
+(`1dbdfdd0`), and T6 (`437a8adc`). Leaves the `Pull request` row blank and
+holds push, PR creation, and branch cleanup for owner review.
+
+Deviations: none.
+
+Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run
+--all-files` and `doc_state_sync.py --check` pass.
+
 ### 2026-12-05 - Plan S2 Task 6: clear merged side tasks and record work order outcomes
 
 Side task, no batch tag, branch `docs/s2-readme-diagrams`: updates

@@ -4,7 +4,7 @@
 #
 
 app = "scrobblescope"
-primary_region = "yyz"
+primary_region = "iad"
 
 # [build] is intentionally empty; the Dockerfile is paired by co-location at
 # the repository root. See docs/DEPLOY.md ("Where the config lives") before moving.

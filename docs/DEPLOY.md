@@ -36,6 +36,23 @@ The omission is safe rather than silent: a job whose corrections cannot run is
 reported as `skipped` by `/api/release_checks`, so the results page says so
 instead of showing a correction that never arrived.
 
+## Cache readiness and the 2027 Fly cutover
+
+`GET /health/cache` returns a single readiness bit after checking the
+application's private database connection and both cache tables. It returns
+200 when ready and 503 otherwise, with no cache values or credentials in the
+response. This is an on-demand monitoring probe; do not use it to gate
+normal traffic because the app can operate with the cache unavailable.
+
+For [Fly's region consolidation](https://fly.io/region-consolidation),
+wait until both `scrobblescope` and `scrobblescope-db` are confirmed in
+Ashburn and the database checks pass before merging the region change.
+After the deploy, check for the successful schema-init message and run
+`scripts/testing/smoke_cache_check.py` with the same known warm query.
+Check the **first** post-deploy `db_cache_lookup_hits` before any deliberate
+cache warming, then try a fresh search that exercises Deezer. A successful
+readiness result by itself does not prove older cache entries survived.
+
 ## Idle exit
 
 `IDLE_EXIT_MINUTES` makes the app machine stop itself. `fly.toml` sets it to

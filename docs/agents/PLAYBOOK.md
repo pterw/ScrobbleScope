@@ -216,6 +216,20 @@ listed by `docs/logarchive/PLAYBOOK_EXECUTION_LOG_ARCHIVE.md`; search the
 
 <!-- DOCSYNC:CURRENT-BATCH-END -->
 
+### 2026-12-11 - Stage cache readiness and the Fly Ashburn cutover
+
+Side task with no batch tag. Add an opt-in HTTP cache readiness probe that
+checks both cache schemas without reading data rows or writing. Stage the Fly
+primary-region change in the same draft PR at the owner's request; keep it
+unmerged until both workloads are confirmed in Ashburn.
+
+Deviations: none from batch scope; this does not advance a work package.
+
+Validation: 26 focused tests passed; 3139 collected. The wider local suite
+was not green because the Playwright binaries were missing and their download
+was blocked. The six failures outside the frontend suite also reproduced
+on the clean baseline. CI must pass before merge.
+
 ### 2026-12-05 - Plan S2 owner review: the owner's rewrite of DEVELOPMENT.md
 
 Side task, no batch tag, branch `docs/s2-readme-diagrams` (PR #308): commits
@@ -265,21 +279,6 @@ pages by name. Line-number citations in PLAYBOOK Section 3 and
 
 Deviations: none from the owner's ruling. The line counts in the essay are
 measured at `c6b32444`; S2 changes none of the counted files.
-
-Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run
---all-files` and `doc_state_sync.py --check` pass.
-
-### 2026-12-05 - Plan S2: record execution of Tasks 1 through 6
-
-Side task, no batch tag, branch `docs/s2-readme-diagrams`: fills the
-`## Execution record` table in
-`docs/superpowers/plans/2026-12-05-s2-docs-and-root-hygiene.md` with the
-commit SHAs, dates, and gate results for T1 (`2f8129ed`), T2 (`8519860d`,
-with viewport addendum `67757269`), T5 (`f27ec8fc`), T3 (`3d206a43`), T4
-(`1dbdfdd0`), and T6 (`437a8adc`). Leaves the `Pull request` row blank and
-holds push, PR creation, and branch cleanup for owner review.
-
-Deviations: none.
 
 Validation: docs only. `pytest -q` -- **3136 passed**; `pre-commit run
 --all-files` and `doc_state_sync.py --check` pass.

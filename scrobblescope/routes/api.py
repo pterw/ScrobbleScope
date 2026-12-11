@@ -7,11 +7,13 @@ live ``routes`` module reference (``_routes``) rather than imported directly.
 """
 
 import logging
+import threading
+import time
 
 from flask import jsonify, request
 from flask_wtf.csrf import generate_csrf
 
-from scrobblescope import jobs
+from scrobblescope import cache, jobs
 from scrobblescope import routes as _routes
 from scrobblescope.domain import format_album_key
 from scrobblescope.release_status import CHECK_UNCHECKED, STATUS_PENDING
@@ -20,6 +22,31 @@ from scrobblescope.spotify import fetch_spotify_artist_spotlight
 from scrobblescope.utils import create_optimized_session
 
 bp = _routes.bp
+
+
+_cache_probe_lock = threading.Lock()
+_cache_probe_result = False
+_cache_probe_expires_at = 0.0
+
+
+@bp.route("/health/cache", methods=["GET"])
+def cache_readiness():
+    """Expose one readiness bit and limit database work per worker."""
+    global _cache_probe_expires_at, _cache_probe_result
+    ready = False
+    if _cache_probe_lock.acquire(blocking=False):
+        try:
+            if time.monotonic() >= _cache_probe_expires_at:
+                _cache_probe_result = _routes.run_async_in_thread(
+                    cache.probe_database_cache
+                )
+                _cache_probe_expires_at = time.monotonic() + 5
+            ready = _cache_probe_result
+        finally:
+            _cache_probe_lock.release()
+    response = jsonify(ready=ready)
+    response.headers["Cache-Control"] = "no-store"
+    return response, 200 if ready else 503
 
 
 @bp.route("/validate_user", methods=["GET"])
