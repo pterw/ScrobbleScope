@@ -103,6 +103,31 @@ async def get_db_connection():
             await asyncio.sleep(delay)
 
 
+async def probe_database_cache():
+    """Check both cache tables without fetching rows or changing state."""
+    conn = None
+    try:
+        async with asyncio.timeout(5):
+            conn = await get_db_connection()
+            if conn is None:
+                return False
+            await conn.fetch(
+                "SELECT artist_norm, album_norm, provider, provider_album_id, "
+                "updated_at FROM spotify_cache LIMIT 0"
+            )
+            await conn.fetch(
+                "SELECT artist_norm, album_norm, mb_release_group, "
+                "original_release, checked_at FROM original_release_cache LIMIT 0"
+            )
+    except Exception as exc:  # noqa: BLE001 - never expose DB details
+        logging.warning("Cache readiness probe failed (%s)", type(exc).__name__)
+        return False
+    finally:
+        if conn is not None:
+            conn.terminate()
+    return True
+
+
 async def batch_lookup_metadata(conn, keys):
     """Look up cached album metadata for a batch of (artist_norm, album_norm) keys.
 
